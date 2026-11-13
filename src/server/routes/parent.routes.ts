@@ -1318,6 +1318,55 @@ parentRoutes.post("/food-diary/batch", async (c) => {
   }
 });
 
+parentRoutes.delete("/food-diary/:id", async (c) => {
+  const session = await getSession(c);
+  if (!session?.user?.id) {
+    return c.json({ error: { message: "Harus login terlebih dahulu." } }, 401);
+  }
+
+  const id = c.req.param("id");
+
+  try {
+    const [existing] = await drizzleDb
+      .select({ childId: detailedFoodLogs.childId })
+      .from(detailedFoodLogs)
+      .where(eq(detailedFoodLogs.id, id))
+      .limit(1);
+
+    if (!existing) {
+      return c.json(
+        { error: { message: "Catatan diary tidak ditemukan." } },
+        404
+      );
+    }
+
+    const [child] = await drizzleDb
+      .select({ guardianId: children.guardianId })
+      .from(children)
+      .where(eq(children.id, existing.childId))
+      .limit(1);
+
+    if (
+      session.user.role !== "ADMIN" &&
+      (!child || child.guardianId !== session.user.id)
+    ) {
+      return c.json({ error: { message: "Akses ditolak." } }, 403);
+    }
+
+    await drizzleDb
+      .delete(detailedFoodLogs)
+      .where(eq(detailedFoodLogs.id, id));
+
+    return c.json({ success: true });
+  } catch (error) {
+    console.error("Delete food diary error:", error);
+    return c.json(
+      { error: { message: "Gagal menghapus catatan diary." } },
+      500
+    );
+  }
+});
+
 // 6. GET /api/recipes & GET /api/recipes/:id
 parentRoutes.get("/recipes", async (c) => {
   const category = c.req.query("category");
