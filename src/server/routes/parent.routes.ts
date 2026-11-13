@@ -17,7 +17,6 @@ import {
   consultations,
   notifications,
   deviceTokens,
-  medicalPersonnel,
 } from "../db/schema";
 import { getSession } from "../middleware/auth";
 import { createNotification } from "../services/notifications";
@@ -2730,135 +2729,10 @@ parentRoutes.get("/education/articles/:id", async (c) => {
   }
 });
 
-// 9. GET /api/consultations/specialists & GET, POST /api/consultations
-const SPECIALISTS = [
-  {
-    id: "spec-bidan-1",
-    name: "Bidan Siti Nurhaliza, Amd.Keb",
-    title: "Bidan Praktik Mandiri",
-    type: "BIDAN",
-    typeLabel: "Bidan Komunitas & KIA",
-    rating: 4.9,
-    experienceYears: 8,
-    available: true,
-    avatarUrl: "/avatars/spec-bidan.png",
-    focus: [
-      "Tumbuh Kembang Balita",
-      "Pola Makan Bayi & Batita",
-      "Kesehatan Ibu",
-    ],
-  },
-  {
-    id: "spec-gizi-1",
-    name: "Nurul Aini, S.Gz, RD",
-    title: "Nutrisionis Pediatrik Klinis",
-    type: "AHLI_GIZI",
-    typeLabel: "Konsultan Diet & Gizi Anak",
-    rating: 4.95,
-    experienceYears: 6,
-    available: true,
-    avatarUrl: "/avatars/spec-gizi.png",
-    focus: [
-      "Pencegahan Diabetes Anak",
-      "Manajemen Gula Darah",
-      "Porsi Gizi Seimbang",
-    ],
-  },
-  {
-    id: "spec-dokter-1",
-    name: "dr. Bambang Irawan, Sp.A",
-    title: "Spesialis Anak & Endokrinologi Pediatri",
-    type: "DOKTER",
-    typeLabel: "Dokter Spesialis Anak",
-    rating: 4.88,
-    experienceYears: 12,
-    available: true,
-    avatarUrl: "/avatars/spec-dokter.png",
-    focus: [
-      "Skrining & Terapi Diabetes Anak",
-      "Obesitas Anak",
-      "Metabolisme Glukosa",
-    ],
-  },
-];
-
-parentRoutes.get("/consultations/specialists", async (c) => {
-  const type = c.req.query("type");
-
-  let scopePosyanduId = c.req.query("posyanduId") || null;
-  if (!scopePosyanduId) {
-    try {
-      const session = await getSession(c);
-      if (session?.user?.id) {
-        const [guardian] = await drizzleDb
-          .select({ posyanduId: guardians.posyanduId })
-          .from(guardians)
-          .where(eq(guardians.id, session.user.id))
-          .limit(1);
-        scopePosyanduId = guardian?.posyanduId ?? null;
-      }
-    } catch {}
-  }
-
-  try {
-    const rows = await drizzleDb
-      .select()
-      .from(medicalPersonnel)
-      .where(eq(medicalPersonnel.available, true))
-      .orderBy(asc(medicalPersonnel.name));
-
-    if (rows.length > 0) {
-      let list = rows
-        .filter(
-          (row) =>
-            !row.posyanduId ||
-            !scopePosyanduId ||
-            row.posyanduId === scopePosyanduId
-        )
-        .map((row) => {
-          let focus: string[] = [];
-          try {
-            const parsed = JSON.parse(row.focus);
-            if (Array.isArray(parsed)) {
-              focus = parsed.map((item) => String(item));
-            }
-          } catch {}
-          return {
-            id: row.id,
-            name: row.name,
-            title: row.title,
-            type: row.type,
-            typeLabel: row.typeLabel,
-            rating: row.rating,
-            experienceYears: row.experienceYears,
-            available: row.available,
-            avatarUrl: row.avatarUrl,
-            focus,
-          };
-        });
-
-      if (type) {
-        list = list.filter(
-          (specialist) => specialist.type.toLowerCase() === type.toLowerCase()
-        );
-      }
-      return c.json({ specialists: list });
-    }
-  } catch (error) {
-    console.error("Get medical personnel error:", error);
-  }
-
-  let list = SPECIALISTS;
-  if (type) {
-    list = list.filter((s) => s.type.toLowerCase() === type.toLowerCase());
-  }
-  return c.json({ specialists: list });
-});
-
+// 9. GET, POST /api/consultations
 const createConsultationSchema = z.object({
-  specialistType: z.enum(["BIDAN", "AHLI_GIZI", "DOKTER"]),
-  specialistName: z.string().trim().min(3).max(100),
   topic: z.string().trim().min(3).max(200),
+  scheduledDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Format tanggal YYYY-MM-DD"),
   notes: z.string().trim().max(1000).optional(),
 });
 
@@ -2911,18 +2785,17 @@ parentRoutes.post("/consultations", async (c) => {
       .insert(consultations)
       .values({
         guardianId: session.user.id,
-        specialistType: parsed.data.specialistType,
-        specialistName: parsed.data.specialistName,
         topic: parsed.data.topic,
+        scheduledDate: parsed.data.scheduledDate,
         notes: parsed.data.notes,
-        status: "ACTIVE",
+        status: "PENDING",
       })
       .returning();
 
     await createNotification({
       guardianId: session.user.id,
       title: "Konsultasi berhasil dibuat",
-      message: `Sesi konsultasi dengan ${consultation.specialistName} untuk topik "${consultation.topic}" sudah tercatat.`,
+      message: `Konsultasi "${consultation.topic}" pada ${consultation.scheduledDate} sudah tercatat.`,
       type: "CONSULTATION",
       referenceId: consultation.id,
     });
