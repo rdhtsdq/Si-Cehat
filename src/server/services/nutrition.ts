@@ -121,6 +121,39 @@ export function getDefaultTarget(ageYears: number): NutritionValues {
   };
 }
 
+/**
+ * Educational nutrition target derived from the child's measured weight and
+ * age. This is an explicit assumption (kcal per kg by age group), NOT a
+ * clinical prescription. Macros are split as protein 20% / fat 30% / carbs 50%
+ * of calories using 4/4/9 kcal per gram. Sugar is capped at 25 g and fiber is
+ * taken from the age-based AKG default.
+ */
+export function getTargetFromMeasurement(
+  weightKg: number,
+  heightCm: number,
+  ageYears: number
+): NutritionValues {
+  const safeWeight = Number.isFinite(weightKg) && weightKg > 0 ? weightKg : 20;
+  void heightCm; // reserved for a future BMI-aware formula
+
+  const kcalPerKg =
+    ageYears < 7 ? 85 : ageYears < 10 ? 75 : ageYears < 13 ? 65 : 55;
+
+  const caloriesKkal = Math.round(safeWeight * kcalPerKg);
+  const proteinGram = round1((caloriesKkal * 0.2) / 4);
+  const fatGram = round1((caloriesKkal * 0.3) / 9);
+  const carbsGram = round1((caloriesKkal * 0.5) / 4);
+
+  return {
+    caloriesKkal,
+    carbsGram,
+    proteinGram,
+    fatGram,
+    sugarGram: 25,
+    fiberGram: getDefaultTarget(ageYears).fiberGram,
+  };
+}
+
 export function normalizeFoodName(name: string): string {
   return name.trim().toLowerCase().replace(/\s+/g, " ");
 }

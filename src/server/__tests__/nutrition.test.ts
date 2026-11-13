@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
   getDefaultTarget,
+  getTargetFromMeasurement,
   matchFoodName,
   normalizeFoodName,
   nutritionDifference,
@@ -64,6 +65,24 @@ describe("Nutrition calculation helpers", () => {
     });
     expect(getDefaultTarget(8).caloriesKkal).toBe(1650);
     expect(getDefaultTarget(11).caloriesKkal).toBe(2000);
+  });
+
+  it("derives calories from weight by age group", () => {
+    expect(getTargetFromMeasurement(20, 110, 5).caloriesKkal).toBe(1700); // 20*85
+    expect(getTargetFromMeasurement(25, 120, 8).caloriesKkal).toBe(1875); // 25*75
+    expect(getTargetFromMeasurement(30, 130, 11).caloriesKkal).toBe(1950); // 30*65
+    expect(getTargetFromMeasurement(40, 150, 14).caloriesKkal).toBe(2200); // 40*55
+  });
+
+  it("splits macros by percentage and caps sugar at 25 g", () => {
+    const target = getTargetFromMeasurement(25, 120, 8); // 1875 kcal
+    expect(target.sugarGram).toBe(25);
+    // protein 20% of 1875 = 375 kcal / 4 = 93.75 -> 93.8
+    expect(target.proteinGram).toBe(93.8);
+    // carbs 50% of 1875 = 937.5 kcal / 4 = 234.375 -> 234.4
+    expect(target.carbsGram).toBe(234.4);
+    // fat 30% of 1875 = 562.5 kcal / 9 = 62.5
+    expect(target.fatGram).toBe(62.5);
   });
 
   it("calculates remaining values without going negative", () => {

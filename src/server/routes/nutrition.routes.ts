@@ -1,16 +1,18 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { and, asc, eq, ilike, or } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, or } from "drizzle-orm";
 import { drizzleDb } from "../db";
 import {
   children,
   detailedFoodLogs,
   foodItems,
+  growthMeasurements,
   nutritionTargets,
 } from "../db/schema";
 import { getSession } from "../middleware/auth";
 import {
   getDefaultTarget,
+  getTargetFromMeasurement,
   matchFoodName,
   normalizeNutritionTotals,
   nutritionDifference,
@@ -89,22 +91,22 @@ export async function resolveFoodItem(input: {
 export async function getOrCreateNutritionTarget(
   childId: string
 ): Promise<NutritionValues> {
+  return (await computeNutritionTarget(childId)).values;
+}
+
+export interface ResolvedNutritionTarget {
+  values: NutritionValues;
+  source: string;
+}
+
+export async function computeNutritionTarget(
+  childId: string
+): Promise<ResolvedNutritionTarget> {
   const [existing] = await drizzleDb
     .select()
     .from(nutritionTargets)
     .where(eq(nutritionTargets.childId, childId))
     .limit(1);
-
-  if (existing) {
-    return {
-      caloriesKkal: existing.caloriesKkal,
-      carbsGram: existing.carbsGram,
-      proteinGram: existing.proteinGram,
-      fatGram: existing.fatGram,
-      sugarGram: existing.sugarGram,
-      fiberGram: existing.fiberGram,
-    };
-  }
 
   const [child] = await drizzleDb
     .select({ birthDate: children.birthDate })
@@ -112,30 +114,73 @@ export async function getOrCreateNutritionTarget(
     .where(eq(children.id, childId))
     .limit(1);
 
-  const defaults = getDefaultTarget(ageInYears(child?.birthDate ?? null));
-
-  const [created] = await drizzleDb
-    .insert(nutritionTargets)
-    .values({
-      childId,
-      caloriesKkal: defaults.caloriesKkal,
-      carbsGram: defaults.carbsGram,
-      proteinGram: defaults.proteinGram,
-      fatGram: defaults.fatGram,
-      sugarGram: defaults.sugarGram,
-      fiberGram: defaults.fiberGram,
-      source: "AKG",
+  const [latestMeasurement] = await drizzleDb
+    .select({
+      weightKg: growthMeasurements.weightKg,
+      heightCm: growthMeasurements.heightCm,
     })
-    .returning();
+    .from(growthMeasurements)
+    .where(eq(growthMeasurements.childId, childId))
+    .orderBy(desc(growthMeasurements.date))
+    .limit(1);
 
-  return {
-    caloriesKkal: created.caloriesKkal,
-    carbsGram: created.carbsGram,
-    proteinGram: created.proteinGram,
-    fatGram: created.fatGram,
-    sugarGram: created.sugarGram,
-    fiberGram: created.fiberGram,
-  };
+  const age = ageInYears(child?.birthDate ?? null);
+  const hasMeasurement =
+    !!latestMeasurement && Number.isFinite(latestMeasurement.weightKg);
+
+  const values = hasMeasurement
+    ? getTargetFromMeasurement(
+        latestMeasurement!.weightKg,
+        latestMeasurement!.heightCm,
+        age
+      )
+    : getDefaultTarget(age);
+
+  const source = hasMeasurement ? "ANTROPOMETRI" : "AKG";
+
+  // Never overwrite a manually-set target.
+  if (existing && existing.source === "MANUAL") {
+    return {
+      values: {
+        caloriesKkal: existing.caloriesKkal,
+        carbsGram: existing.carbsGram,
+        proteinGram: existing.proteinGram,
+        fatGram: existing.fatGram,
+        sugarGram: existing.sugarGram,
+        fiberGram: existing.fiberGram,
+      },
+      source: "MANUAL",
+    };
+  }
+
+  if (existing) {
+    await drizzleDb
+      .update(nutritionTargets)
+      .set({
+        caloriesKkal: values.caloriesKkal,
+        carbsGram: values.carbsGram,
+        proteinGram: values.proteinGram,
+        fatGram: values.fatGram,
+        sugarGram: values.sugarGram,
+        fiberGram: values.fiberGram,
+        source,
+        updatedAt: new Date(),
+      })
+      .where(eq(nutritionTargets.id, existing.id));
+  } else {
+    await drizzleDb.insert(nutritionTargets).values({
+      childId,
+      caloriesKkal: values.caloriesKkal,
+      carbsGram: values.carbsGram,
+      proteinGram: values.proteinGram,
+      fatGram: values.fatGram,
+      sugarGram: values.sugarGram,
+      fiberGram: values.fiberGram,
+      source,
+    });
+  }
+
+  return { values, source };
 }
 
 async function findOwnedChild(childId: string, guardianId: string, role: string) {
@@ -407,10 +452,14 @@ nutritionRoutes.get("/nutrition/target", async (c) => {
     );
   }
 
-  const target = await getOrCreateNutritionTarget(childId);
+  const resolved = await computeNutritionTarget(childId);
   const defaults = getDefaultTarget(ageInYears(ownership.child.birthDate));
 
-  return c.json({ target, defaults });
+  return c.json({
+    target: { ...resolved.values, source: resolved.source },
+    source: resolved.source,
+    defaults,
+  });
 });
 
 const summaryQuerySchema = z.object({
