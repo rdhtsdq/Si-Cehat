@@ -29,27 +29,6 @@ export const posyandus = pgTable("Posyandu", {
     .$defaultFn(() => new Date()),
 });
 
-export const medicalPersonnel = pgTable("MedicalPersonnel", {
-  id: text("id").primaryKey().$defaultFn(uuidDefault),
-  posyanduId: text("posyanduId").references(() => posyandus.id, {
-    onDelete: "set null",
-    onUpdate: "cascade",
-  }),
-  name: text("name").notNull(),
-  title: text("title").notNull().default("Tenaga Medis"),
-  type: text("type").notNull().default("DOKTER"),
-  typeLabel: text("typeLabel").notNull().default("Dokter"),
-  rating: doublePrecision("rating").notNull().default(4.8),
-  experienceYears: integer("experienceYears").notNull().default(0),
-  available: boolean("available").notNull().default(true),
-  avatarUrl: text("avatarUrl"),
-  focus: text("focus").notNull().default("[]"),
-  createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
-  updatedAt: timestamp("updatedAt", { mode: "date" })
-    .notNull()
-    .$defaultFn(() => new Date()),
-});
-
 export const guardians = pgTable("Guardian", {
   id: text("id").primaryKey().$defaultFn(uuidDefault),
   posyanduId: text("posyanduId").references(() => posyandus.id, {
@@ -290,11 +269,10 @@ export const consultations = pgTable("Consultation", {
   guardianId: text("guardianId")
     .notNull()
     .references(() => guardians.id, { onDelete: "restrict", onUpdate: "cascade" }),
-  specialistType: text("specialistType").notNull(),
-  specialistName: text("specialistName").notNull(),
-  status: text("status").notNull().default("PENDING"),
   topic: text("topic").notNull(),
+  scheduledDate: text("scheduledDate").notNull(),
   notes: text("notes"),
+  status: text("status").notNull().default("PENDING"),
   createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
 });
 

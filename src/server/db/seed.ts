@@ -13,7 +13,6 @@ import {
   recommendedMenus,
   recipes,
   educationArticles,
-  medicalPersonnel,
   foodItems,
 } from "./schema";
 import { hashPassword } from "../utils/password";
@@ -209,27 +208,24 @@ async function main() {
       await drizzleDb.insert(consultations).values([
         {
           guardianId: mother.id,
-          specialistType: "AHLI_GIZI",
-          specialistName: "Nurul Aini, S.Gz, RD",
           status: "ACTIVE",
           topic: "Konsultasi Diet Gula & Hasil Skrining Tinggi",
+          scheduledDate: "2026-11-20",
           notes:
             "Farhan terbiasa minum teh manis botolan 2-3 kali sehari dan mengeluh cepat lelah saat berolahraga.",
         },
         {
           guardianId: mother.id,
-          specialistType: "DOKTER_ANAK",
-          specialistName: "dr. Hendra Wijaya, Sp.A",
           status: "PENDING",
           topic: "Evaluasi Risiko & Skrining Glukosa Puasa",
+          scheduledDate: "2026-11-25",
           notes: "Anak sering haus di malam hari dan berat badan stagnan.",
         },
         {
           guardianId: mother.id,
-          specialistType: "BIDAN",
-          specialistName: "Bd. Siti Rahma, S.ST",
           status: "COMPLETED",
           topic: "Konseling Pola Asuh & Kebiasaan Minum Air",
+          scheduledDate: "2026-11-18",
           notes:
             "Ibu telah menerima panduan Isi Piringku dan target 6 gelas air putih/hari.",
         },
@@ -581,61 +577,6 @@ Dengarkan podcast ini sambil menemani aktivitas santai bersama keluarga!`,
   console.log(
     `Nutrition catalog: ${foodInserted} inserted, ${foodUpdated} updated.`
   );
-
-  // Medical personnel / master tenaga medis (idempotent by name).
-  const [{ total: personnelCount }] = await drizzleDb
-    .select({ total: count() })
-    .from(medicalPersonnel);
-  if (Number(personnelCount) === 0) {
-    await drizzleDb.insert(medicalPersonnel).values([
-      {
-        name: "Bidan Siti Nurhaliza, Amd.Keb",
-        title: "Bidan Praktik Mandiri",
-        type: "BIDAN",
-        typeLabel: "Bidan Komunitas & KIA",
-        rating: 4.9,
-        experienceYears: 8,
-        available: true,
-        avatarUrl: "/avatars/spec-bidan.png",
-        focus: JSON.stringify([
-          "Tumbuh Kembang Balita",
-          "Pola Makan Bayi & Batita",
-          "Kesehatan Ibu",
-        ]),
-      },
-      {
-        name: "Nurul Aini, S.Gz, RD",
-        title: "Nutrisionis Pediatrik Klinis",
-        type: "AHLI_GIZI",
-        typeLabel: "Konsultan Diet & Gizi Anak",
-        rating: 4.95,
-        experienceYears: 6,
-        available: true,
-        avatarUrl: "/avatars/spec-gizi.png",
-        focus: JSON.stringify([
-          "Pencegahan Diabetes Anak",
-          "Manajemen Gula Darah",
-          "Porsi Gizi Seimbang",
-        ]),
-      },
-      {
-        name: "dr. Bambang Irawan, Sp.A",
-        title: "Spesialis Anak & Endokrinologi Pediatri",
-        type: "DOKTER",
-        typeLabel: "Dokter Spesialis Anak",
-        rating: 4.88,
-        experienceYears: 12,
-        available: true,
-        avatarUrl: "/avatars/spec-dokter.png",
-        focus: JSON.stringify([
-          "Skrining & Terapi Diabetes Anak",
-          "Obesitas Anak",
-          "Metabolisme Glukosa",
-        ]),
-      },
-    ]);
-    console.log("Created default medical personnel.");
-  }
 
   console.log("Seeding finished successfully.");
 }
