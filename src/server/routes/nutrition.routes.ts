@@ -21,6 +21,10 @@ import {
   sumNutrition,
   type NutritionValues,
 } from "../services/nutrition";
+import {
+  analyzeFoodPhoto,
+  VisionUnavailableError,
+} from "../services/vision";
 
 export const nutritionRoutes = new Hono();
 
@@ -416,6 +420,85 @@ nutritionRoutes.post("/nutrition/calculate-batch", async (c) => {
     console.error("Calculate nutrition batch error:", error);
     return c.json(
       { error: { message: "Gagal menghitung total nilai gizi." } },
+      500
+    );
+  }
+});
+
+// POST /api/nutrition/analyze-photo
+const analyzePhotoSchema = z.object({
+  imageBase64: z.string().min(1).max(12_000_000, "Foto terlalu besar"),
+  childId: z.string().uuid().optional(),
+});
+
+nutritionRoutes.post("/nutrition/analyze-photo", async (c) => {
+  const session = await getSession(c);
+  if (!session?.user?.id) {
+    return c.json({ error: { message: "Harus login terlebih dahulu." } }, 401);
+  }
+
+  const json = await c.req.json().catch(() => null);
+  const parsed = analyzePhotoSchema.safeParse(json);
+  if (!parsed.success) {
+    return c.json(
+      { error: { message: "Foto tidak valid atau terlalu besar." } },
+      400
+    );
+  }
+
+  let target: NutritionValues | null = null;
+
+  try {
+    if (parsed.data.childId) {
+      const ownership = await findOwnedChild(
+        parsed.data.childId,
+        session.user.id,
+        session.user.role
+      );
+      if ("error" in ownership) {
+        return c.json(
+          {
+            error: {
+              message:
+                ownership.error === "not_found"
+                  ? "Data anak tidak ditemukan."
+                  : "Akses ditolak.",
+            },
+          },
+          ownership.error === "not_found" ? 404 : 403
+        );
+      }
+      const resolved = await computeNutritionTarget(parsed.data.childId);
+      target = resolved.values;
+    }
+
+    const { items, totals } = await analyzeFoodPhoto(parsed.data.imageBase64);
+
+    const percent = target
+      ? {
+          caloriesKkal: percentOf(totals.caloriesKkal, target.caloriesKkal),
+          carbsGram: percentOf(totals.carbsGram, target.carbsGram),
+          proteinGram: percentOf(totals.proteinGram, target.proteinGram),
+          fatGram: percentOf(totals.fatGram, target.fatGram),
+          sugarGram: percentOf(totals.sugarGram, target.sugarGram),
+          fiberGram: percentOf(totals.fiberGram, target.fiberGram),
+        }
+      : null;
+
+    return c.json({
+      items,
+      totals,
+      target,
+      percent,
+      note: "Perkiraan dari foto, bukan nilai pasti gizi.",
+    });
+  } catch (error) {
+    if (error instanceof VisionUnavailableError) {
+      return c.json({ error: { message: error.message } }, 503);
+    }
+    console.error("Analyze photo error:", error);
+    return c.json(
+      { error: { message: "Gagal menganalisis foto." } },
       500
     );
   }
