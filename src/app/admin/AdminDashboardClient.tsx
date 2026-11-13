@@ -2280,8 +2280,8 @@ export default function AdminDashboardClient({
             </div>
 
             {/* Articles List Table */}
-            <div className="overflow-hidden rounded-xl border border-[#f1f5f9] bg-white shadow-sm">
-              <table className="w-full text-xs text-left">
+            <div className="overflow-x-auto rounded-xl border border-[#f1f5f9] bg-white shadow-sm">
+              <table className="w-full min-w-[680px] text-xs text-left">
                 <thead className="bg-[#f8fafc] text-[#495057] font-bold border-b border-[#f1f5f9]">
                   <tr>
                     <th className="py-3 px-4">Judul & Narasumber</th>
@@ -2544,8 +2544,8 @@ export default function AdminDashboardClient({
             </div>
 
             {/* Families Table */}
-            <div className="overflow-hidden rounded-xl border border-[#f1f5f9] bg-white shadow-sm">
-              <table className="w-full text-xs text-left">
+            <div className="overflow-x-auto rounded-xl border border-[#f1f5f9] bg-white shadow-sm">
+              <table className="w-full min-w-[960px] text-xs text-left">
                 <thead className="bg-[#f8fafc] text-[#495057] font-bold border-b border-[#f1f5f9]">
                   <tr>
                     <th className="py-3 px-4">Profil Ibu / Wali</th>
