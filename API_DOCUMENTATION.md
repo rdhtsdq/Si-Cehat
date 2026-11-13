@@ -40,9 +40,8 @@ Endpoint dikelompokkan secara terstruktur berdasarkan peran dan modul:
   - [3.19. PATCH /api/reminders/[id] - Toggle Aktif/Nonaktif Jam Pengingat](#319-patch-apiremindersid---toggle-aktifnonaktif-jam-pengingat)
   - [3.20. GET /api/education/articles - Pustaka Edukasi (Artikel/Makanan/Video)](#320-get-apieducationarticles---pustaka-edukasi-artikelmakananvideo)
   - [3.21. GET /api/education/articles/[id] - Detail Materi Edukasi](#321-get-apieducationarticlesid---detail-materi-edukasi)
-  - [3.22. GET /api/consultations/specialists - Direktori Tenaga Medis Mitra](#322-get-apiconsultationsspecialists---direktori-tenaga-medis-mitra)
   - [3.23. GET /api/consultations - Riwayat Sesi Konsultasi Ibu](#323-get-apiconsultations---riwayat-sesi-konsultasi-ibu)
-  - [3.24. POST /api/consultations - Ajukan Sesi Telekonsultasi Tenaga Medis](#324-post-apiconsultations---ajukan-sesi-telekonsultasi-tenaga-medis)
+  - [3.24. POST /api/consultations - Ajukan Permintaan Konsultasi](#324-post-apiconsultations---ajukan-permintaan-konsultasi)
 - [4. Role: Administrator (Wajib Login Admin)](#4-role-administrator-wajib-login-admin)
   - [4.1. GET /api/admin/metrics - Ringkasan Analitik Platform](#41-get-apiadminmetrics---ringkasan-analitik-platform)
   - [4.2. GET /api/admin/export - Ekspor Data Riset Anonim (CSV / JSON)](#42-get-apiadminexport---ekspor-data-riset-anonim-csv--json)
@@ -674,17 +673,6 @@ const { article } = await response.json();
 
 ---
 
-### 3.22. GET `/api/consultations/specialists` - Direktori Tenaga Medis Mitra
-Mengambil daftar tenaga profesional medis yang tersedia untuk telekonsultasi kesehatan (Bidan, Ahli Gizi / Dietisien, Dokter Spesialis Anak).
-
-#### Implementasi: JavaScript (fetch)
-```javascript
-const response = await fetch("/api/consultations/specialists?type=AHLI_GIZI");
-const { specialists } = await response.json();
-```
-
----
-
 ### 3.23. GET `/api/consultations` - Riwayat Sesi Konsultasi Ibu
 Mengambil daftar tiket konsultasi medis yang pernah diajukan oleh orang tua.
 
@@ -696,15 +684,14 @@ const { consultations } = await response.json();
 
 ---
 
-### 3.24. POST `/api/consultations` - Ajukan Sesi Telekonsultasi Tenaga Medis
-Mengirimkan pengajuan konsultasi daring baru kepada tenaga medis mitra.
+### 3.24. POST `/api/consultations` - Ajukan Permintaan Konsultasi
+Mengirimkan pengajuan konsultasi baru (tanpa memilih tenaga medis).
 
 #### Request Body
 | Field | Data Type | Mandatory | Description |
 | :--- | :--- | :--- | :--- |
-| `specialistType` | `String` | Yes | `"BIDAN"`, `"AHLI_GIZI"`, atau `"DOKTER"`. |
-| `specialistName` | `String` | Yes | Nama tenaga medis yang dituju. |
 | `topic` | `String` | Yes | Topik atau keluhan utama (misal: "Hasil Skrining Risiko Tinggi"). |
+| `scheduledDate` | `String (YYYY-MM-DD)` | Yes | Tanggal konsultasi yang diinginkan. |
 | `notes` | `String` | No | Catatan tambahan kondisi anak. |
 
 #### Implementasi: JavaScript (fetch)
@@ -713,9 +700,8 @@ const response = await fetch("/api/consultations", {
   method: "POST",
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify({
-    specialistType: "AHLI_GIZI",
-    specialistName: "Nurul Aini, S.Gz, RD",
     topic: "Konsultasi Penurunan Porsi Gula Balita",
+    scheduledDate: "2026-11-20",
     notes: "Anak terbiasa minum teh manis kemasan 3 kotak per hari"
   })
 });

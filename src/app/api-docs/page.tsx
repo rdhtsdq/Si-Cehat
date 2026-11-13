@@ -1426,38 +1426,6 @@ const BCA_ENDPOINTS: BcaStyleEndpoint[] = [
     }
   },
   {
-    id: "consultations-specialists",
-    category: "PARENT",
-    categoryTitle: "ROLE: PARENT / GUARDIAN",
-    title: "Direktori Tenaga Medis Mitra",
-    description: "Mengambil daftar tenaga medis profesional mitra platform (Bidan, Ahli Gizi / Dietisien, Dokter Spesialis Anak) beserta pengalaman dan rating.",
-    httpMethod: "GET",
-    path: "/api/consultations/specialists?type=AHLI_GIZI",
-    host: "http://localhost:3000",
-    authRequired: "None (Public)",
-    headers: [
-      { name: "Content-Type", format: "application/json", mandatory: true, description: "application/json" }
-    ],
-    responseFields: [
-      { field: "specialists", dataType: "Array of Object", description: "Profil tenaga medis profesional" }
-    ],
-    requestCurl: `curl -X GET "http://localhost:3000/api/consultations/specialists" \\
-  -H "Content-Type: application/json"`,
-    responseSample: {
-      specialists: [
-        {
-          id: "spec-gizi-1",
-          name: "Nurul Aini, S.Gz, RD",
-          title: "Nutrisionis Pediatrik Klinis",
-          type: "AHLI_GIZI",
-          rating: 4.95,
-          experienceYears: 6,
-          available: true
-        }
-      ]
-    }
-  },
-  {
     id: "consultations-get",
     category: "PARENT",
     categoryTitle: "ROLE: PARENT / GUARDIAN",
@@ -1479,10 +1447,9 @@ const BCA_ENDPOINTS: BcaStyleEndpoint[] = [
       consultations: [
         {
           id: "cons-1",
-          specialistType: "AHLI_GIZI",
-          specialistName: "Nurul Aini, S.Gz, RD",
           topic: "Konsultasi Diet Gula Balita",
-          status: "ACTIVE",
+          scheduledDate: "2026-11-20",
+          status: "PENDING",
           createdAt: "2026-10-02T00:10:00.000Z"
         }
       ]
@@ -1492,8 +1459,8 @@ const BCA_ENDPOINTS: BcaStyleEndpoint[] = [
     id: "consultations-post",
     category: "PARENT",
     categoryTitle: "ROLE: PARENT / GUARDIAN",
-    title: "Ajukan Sesi Telekonsultasi Tenaga Medis",
-    description: "Membuat pengajuan sesi konsultasi daring baru dengan Bidan, Ahli Gizi, atau Dokter Spesialis Anak.",
+    title: "Ajukan Permintaan Konsultasi",
+    description: "Membuat pengajuan sesi konsultasi baru (tanpa memilih tenaga medis).",
     httpMethod: "POST",
     path: "/api/consultations",
     host: "http://localhost:3000",
@@ -1503,9 +1470,8 @@ const BCA_ENDPOINTS: BcaStyleEndpoint[] = [
       { name: "Cookie", format: "authjs.session-token=<TOKEN>", mandatory: true, description: "Cookie sesi login ibu" }
     ],
     requestParams: [
-      { field: "specialistType", dataType: "String", mandatory: true, description: "'BIDAN' | 'AHLI_GIZI' | 'DOKTER'" },
-      { field: "specialistName", dataType: "String", mandatory: true, description: "Nama profesional yang dipilih" },
       { field: "topic", dataType: "String", mandatory: true, description: "Keluhan atau topik konsultasi" },
+      { field: "scheduledDate", dataType: "String (YYYY-MM-DD)", mandatory: true, description: "Tanggal konsultasi yang diinginkan" },
       { field: "notes", dataType: "String", mandatory: false, description: "Catatan riwayat kondisi anak" }
     ],
     responseFields: [
@@ -1515,18 +1481,16 @@ const BCA_ENDPOINTS: BcaStyleEndpoint[] = [
   -H "Content-Type: application/json" \\
   -H "Cookie: authjs.session-token=eyJhbGciOi..." \\
   -d '{
-    "specialistType": "AHLI_GIZI",
-    "specialistName": "Nurul Aini, S.Gz, RD",
     "topic": "Konsultasi Penurunan Porsi Gula Balita",
+    "scheduledDate": "2026-11-20",
     "notes": "Anak terbiasa minum teh manis kemasan 3 kotak per hari"
   }'`,
     responseSample: {
       consultation: {
         id: "cons-new-1",
-        specialistType: "AHLI_GIZI",
-        specialistName: "Nurul Aini, S.Gz, RD",
         topic: "Konsultasi Penurunan Porsi Gula Balita",
-        status: "ACTIVE",
+        scheduledDate: "2026-11-20",
+        status: "PENDING",
         createdAt: "2026-10-02T00:15:00.000Z"
       }
     }
