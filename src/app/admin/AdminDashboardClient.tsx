@@ -115,10 +115,9 @@ interface ArticleItem {
 interface ConsultationItem {
   id: string;
   guardianId: string;
-  specialistType: "BIDAN" | "AHLI_GIZI" | "DOKTER";
-  specialistName: string;
   status: "PENDING" | "ACTIVE" | "COMPLETED";
   topic: string;
+  scheduledDate: string;
   notes?: string | null;
   createdAt: string;
   guardian: {
@@ -171,20 +170,6 @@ export interface AdminDashboardClientProps {
   posyanduName?: string | null;
 }
 
-export interface SpecialistItem {
-  id: string;
-  posyanduId?: string | null;
-  name: string;
-  title: string;
-  type: string;
-  typeLabel: string;
-  rating: number;
-  experienceYears: number;
-  available: boolean;
-  avatarUrl?: string | null;
-  focus: string[];
-}
-
 export interface FoodCatalogItem {
   id: string;
   name: string;
@@ -235,13 +220,6 @@ interface FamilyItem {
   }>;
 }
 
-interface MenuItem {
-  id: string;
-  title: string;
-  note: string;
-  orderIndex: number;
-}
-
 const DEFAULT_SYSTEM_PROMPT = `Kamu adalah Si Cehat, asisten edukasi kesehatan untuk anak usia 8 sampai 12 tahun.
 
 Tujuanmu adalah membantu anak memahami makanan, minuman, aktivitas fisik, dan kebiasaan hidup sehat, terutama untuk membantu edukasi pencegahan diabetes.
@@ -283,7 +261,7 @@ export default function AdminDashboardClient({
   const isPosyandu = userRole === "POSYANDU";
 
   const [activeTab, setActiveTab] = useState<
-    "metrics" | "posyandu" | "petugas" | "recipes" | "foods" | "education" | "consultations" | "families" | "cms" | "bot" | "export"
+    "metrics" | "posyandu" | "recipes" | "foods" | "education" | "consultations" | "families" | "bot" | "export"
   >("metrics");
 
   const [data, setData] = useState<MetricsData | null>(null);
@@ -326,28 +304,10 @@ export default function AdminDashboardClient({
   const [selectedAssignPosyanduId, setSelectedAssignPosyanduId] = useState<string>("");
   const [assignSaving, setAssignSaving] = useState(false);
 
-  // Master Tenaga Medis State
-  const [specialists, setSpecialists] = useState<SpecialistItem[]>([]);
-  const [specialistsLoading, setSpecialistsLoading] = useState(false);
-  const [showSpecialistModal, setShowSpecialistModal] = useState(false);
-  const [editingSpecialistId, setEditingSpecialistId] = useState<string | null>(null);
-  const [specialistSaving, setSpecialistSaving] = useState(false);
   const [resetPasswordModal, setResetPasswordModal] = useState<{
     email: string;
     password: string;
   } | null>(null);
-  const [specialistForm, setSpecialistForm] = useState({
-    name: "",
-    title: "",
-    type: "DOKTER" as "BIDAN" | "AHLI_GIZI" | "DOKTER",
-    typeLabel: "",
-    rating: 4.8,
-    experienceYears: 0,
-    available: true,
-    avatarUrl: "",
-    focusText: "",
-    posyanduId: "",
-  });
 
   // Master Katalog Makanan State
   const [foods, setFoods] = useState<FoodCatalogItem[]>([]);
@@ -424,11 +384,6 @@ export default function AdminDashboardClient({
   const [familiesLoading, setFamiliesLoading] = useState(false);
   const [familySearchQuery, setFamilySearchQuery] = useState("");
 
-  // Gamification CMS States
-  const [menus, setMenus] = useState<MenuItem[]>([]);
-  const [showAddMenu, setShowAddMenu] = useState(false);
-  const [newMenu, setNewMenu] = useState({ title: "", note: "" });
-
   // Bot Config States
   const [botConfig, setBotConfig] = useState({
     provider: "openai",
@@ -458,7 +413,6 @@ export default function AdminDashboardClient({
 
   useEffect(() => {
     fetchMetrics();
-    fetchCmsContent();
     fetchBotConfig();
     fetchRecipes();
     fetchArticles();
@@ -495,17 +449,6 @@ export default function AdminDashboardClient({
       })
       .catch((err) => console.error("Gagal memuat master posyandu", err))
       .finally(() => setPosyandusLoading(false));
-  }
-
-  function fetchSpecialists() {
-    setSpecialistsLoading(true);
-    fetch("/api/admin/specialists")
-      .then((res) => res.json())
-      .then((json) => {
-        if (json.specialists) setSpecialists(json.specialists);
-      })
-      .catch((err) => console.error("Gagal memuat master tenaga medis", err))
-      .finally(() => setSpecialistsLoading(false));
   }
 
   function fetchFoods(search?: string) {
@@ -711,115 +654,6 @@ export default function AdminDashboardClient({
     }
   }
 
-  // Master Tenaga Medis Handlers
-  function openAddSpecialist() {
-    setEditingSpecialistId(null);
-    setSpecialistForm({
-      name: "",
-      title: "",
-      type: "DOKTER",
-      typeLabel: "",
-      rating: 4.8,
-      experienceYears: 0,
-      available: true,
-      avatarUrl: "",
-      focusText: "",
-      posyanduId: isPosyandu ? posyanduId || "" : "",
-    });
-    setShowSpecialistModal(true);
-  }
-
-  function openEditSpecialist(s: SpecialistItem) {
-    setEditingSpecialistId(s.id);
-    setSpecialistForm({
-      name: s.name,
-      title: s.title,
-      type:
-        s.type === "BIDAN" || s.type === "AHLI_GIZI" || s.type === "DOKTER"
-          ? s.type
-          : "DOKTER",
-      typeLabel: s.typeLabel,
-      rating: s.rating ?? 4.8,
-      experienceYears: s.experienceYears ?? 0,
-      available: s.available ?? true,
-      avatarUrl: s.avatarUrl || "",
-      focusText: (s.focus || []).join(", "),
-      posyanduId: s.posyanduId || "",
-    });
-    setShowSpecialistModal(true);
-  }
-
-  async function handleSaveSpecialist(e: React.FormEvent) {
-    e.preventDefault();
-    if (!specialistForm.name.trim() || !specialistForm.title.trim()) {
-      alert("Nama dan jabatan tenaga medis wajib diisi.");
-      return;
-    }
-
-    setSpecialistSaving(true);
-    try {
-      const payload = {
-        name: specialistForm.name.trim(),
-        title: specialistForm.title.trim(),
-        type: specialistForm.type,
-        typeLabel:
-          specialistForm.typeLabel.trim() || specialistForm.title.trim(),
-        rating: Number(specialistForm.rating),
-        experienceYears: Number(specialistForm.experienceYears),
-        available: specialistForm.available,
-        avatarUrl: specialistForm.avatarUrl.trim() || undefined,
-        focus: specialistForm.focusText
-          .split(",")
-          .map((item) => item.trim())
-          .filter(Boolean),
-        posyanduId: isPosyandu
-          ? posyanduId || null
-          : specialistForm.posyanduId || null,
-      };
-
-      const url = editingSpecialistId
-        ? `/api/admin/specialists/${editingSpecialistId}`
-        : "/api/admin/specialists";
-      const method = editingSpecialistId ? "PUT" : "POST";
-
-      const res = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(
-          json.error?.message || "Gagal menyimpan tenaga medis."
-        );
-      }
-
-      setShowSpecialistModal(false);
-      setEditingSpecialistId(null);
-      fetchSpecialists();
-    } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "Terjadi kesalahan.");
-    } finally {
-      setSpecialistSaving(false);
-    }
-  }
-
-  async function handleDeleteSpecialist(id: string, name: string) {
-    if (!confirm(`Hapus tenaga medis "${name}" dari master?`)) return;
-    const res = await fetch(`/api/admin/specialists/${id}`, {
-      method: "DELETE",
-    });
-    if (res.ok) {
-      fetchSpecialists();
-    } else {
-      const err = await res.json().catch(() => ({}));
-      alert(
-        "Gagal menghapus tenaga medis: " +
-          (err.error?.message || "Terjadi kesalahan.")
-      );
-    }
-  }
-
   async function handleResetPosyanduAdminPassword(
     posyanduId: string,
     adminId: string,
@@ -979,15 +813,6 @@ export default function AdminDashboardClient({
     } finally {
       setAssignSaving(false);
     }
-  }
-
-  function fetchCmsContent() {
-    fetch("/api/admin/content")
-      .then((res) => res.json())
-      .then((json) => {
-        if (json.menus) setMenus(json.menus);
-      })
-      .catch((err) => console.error("Gagal memuat konten CMS", err));
   }
 
   function fetchBotConfig() {
@@ -1277,35 +1102,6 @@ export default function AdminDashboardClient({
     }
   }
 
-  // Gamification Handlers
-  async function handleDelete(type: "challenge" | "quiz" | "menu", id: string) {
-    if (!confirm("Hapus item ini dari sistem?")) return;
-    await fetch("/api/admin/content", {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ type, id }),
-    });
-    fetchCmsContent();
-  }
-
-  async function handleAddMenu(e: React.FormEvent) {
-    e.preventDefault();
-    if (!newMenu.title) return;
-    await fetch("/api/admin/content", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        type: "menu",
-        title: newMenu.title,
-        note: newMenu.note,
-        orderIndex: menus.length + 1,
-      }),
-    });
-    setNewMenu({ title: "", note: "" });
-    setShowAddMenu(false);
-    fetchCmsContent();
-  }
-
   // Filtered Lists
   const filteredRecipes = useMemo(() => {
     if (recipeCategoryFilter === "semua") return recipes;
@@ -1339,12 +1135,12 @@ export default function AdminDashboardClient({
           <div className="flex h-16 items-center justify-between gap-4">
             {/* Brand Logo & Title */}
             <div className="flex items-center space-x-3">
-              <Link href="/" className="flex items-center gap-2.5 group">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#047857] to-[#059669] text-white shadow-sm group-hover:scale-102 transition-transform">
-                  <svg className="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M12 2v20M2 12h20" />
-                  </svg>
-                </div>
+              <Link href="/admin" className="flex items-center gap-2.5 group">
+                <img
+                  src="/icons/app-icon-192x192.png"
+                  alt="Logo Si Cehat"
+                  className="h-10 w-10 rounded-xl shadow-sm transition-transform group-hover:scale-102"
+                />
                 <div className="flex flex-col">
                   <div className="flex items-center gap-2">
                     <span className="text-base font-bold tracking-tight text-slate-900 leading-none">
@@ -1404,14 +1200,12 @@ export default function AdminDashboardClient({
                   fetchMetrics();
                   if (activeTab === "posyandu" && isSuperAdmin) {
                     fetchPosyandus();
-                    fetchSpecialists();
                   }
                   if (activeTab === "recipes") fetchRecipes();
                   if (activeTab === "foods") fetchFoods(foodSearchQuery);
                   if (activeTab === "education") fetchArticles();
                   if (activeTab === "consultations") fetchConsultations();
                   if (activeTab === "families") fetchFamilies();
-                  if (activeTab === "cms") fetchCmsContent();
                   if (activeTab === "bot") fetchBotConfig();
                 }}
                 disabled={loading}
@@ -1480,32 +1274,6 @@ export default function AdminDashboardClient({
                 <span>Surveilans</span>
               </button>
 
-              {/* Petugas / Tenaga Medis: ONLY for Posyandu Admin */}
-              {isPosyandu && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab("petugas");
-                    fetchSpecialists();
-                  }}
-                  className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition lg:w-full lg:px-3.5 lg:text-sm ${
-                    activeTab === "petugas"
-                      ? "bg-[#047857] text-white shadow-sm"
-                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                  }`}
-                >
-                  <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 7a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
-                  </svg>
-                  <span>Petugas</span>
-                  {specialists.length > 0 && (
-                    <span className="rounded-full bg-emerald-100 px-1.5 py-0.2 text-[10px] font-bold text-emerald-800">
-                      {specialists.length}
-                    </span>
-                  )}
-                </button>
-              )}
-
               {/* Master Posyandu Tab: ONLY for Super Admin */}
               {isSuperAdmin && (
                 <button
@@ -1513,7 +1281,6 @@ export default function AdminDashboardClient({
                   onClick={() => {
                     setActiveTab("posyandu");
                     fetchPosyandus();
-                    fetchSpecialists();
                   }}
                   className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition lg:w-full lg:px-3.5 lg:text-sm ${
                     activeTab === "posyandu"
@@ -1617,22 +1384,6 @@ export default function AdminDashboardClient({
                   <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 7a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
                 </svg>
                 <span>Direktori Keluarga</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab("cms")}
-                className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition lg:w-full lg:px-3.5 lg:text-sm ${
-                  activeTab === "cms"
-                    ? "bg-[#047857] text-white shadow-sm"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                }`}
-              >
-                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="12" cy="8" r="7" />
-                  <polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88" />
-                </svg>
-                <span>Rekomendasi Menu</span>
               </button>
 
               <button
@@ -2224,213 +1975,6 @@ export default function AdminDashboardClient({
               </div>
             </div>
 
-            {/* Master Tenaga Medis */}
-            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-              <div className="flex flex-col gap-2 border-b border-slate-100 bg-slate-50/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                    Master Tenaga Medis ({specialists.length})
-                  </h3>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
-                    Daftar bidan, ahli gizi, dan dokter yang tampil pada fitur Telekonsultasi.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={openAddSpecialist}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#047857] px-3.5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#059669]"
-                >
-                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <line x1="12" y1="5" x2="12" y2="19" />
-                    <line x1="5" y1="12" x2="19" y2="12" />
-                  </svg>
-                  <span>Tambah Tenaga Medis</span>
-                </button>
-              </div>
-
-              {specialistsLoading ? (
-                <div className="py-8 text-center text-xs text-slate-500">
-                  Memuat data tenaga medis...
-                </div>
-              ) : specialists.length === 0 ? (
-                <div className="py-8 text-center text-xs text-slate-500">
-                  <p className="font-semibold text-slate-700">Belum ada tenaga medis terdaftar.</p>
-                  <p className="mt-1">Klik &quot;Tambah Tenaga Medis&quot; untuk menambahkan data.</p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="border-b border-[#f1f5f9] bg-[#f8fafc] font-bold text-[#495057]">
-                      <tr>
-                        <th className="px-4 py-3">Nama & Gelar</th>
-                        <th className="px-4 py-3">Tipe</th>
-                        <th className="px-4 py-3">Posyandu</th>
-                        <th className="px-4 py-3">Pengalaman</th>
-                        <th className="px-4 py-3">Rating</th>
-                        <th className="px-4 py-3">Status</th>
-                        <th className="px-4 py-3 text-right">Aksi</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#F1F5F9]">
-                      {specialists.map((s) => (
-                        <tr key={s.id} className="transition hover:bg-[#f8fafc]/80">
-                          <td className="px-4 py-3">
-                            <p className="text-sm font-bold text-slate-900">{s.name}</p>
-                            <p className="text-[11px] text-slate-500">{s.title}</p>
-                            {s.focus.length > 0 && (
-                              <div className="mt-1 flex flex-wrap gap-1">
-                                {s.focus.map((focus) => (
-                                  <span
-                                    key={focus}
-                                    className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800"
-                                  >
-                                    {focus}
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-4 py-3">
-                            <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-700">
-                              {s.typeLabel || s.type}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 text-slate-600">
-                            {s.posyanduId
-                              ? posyandus.find((p) => p.id === s.posyanduId)?.name ||
-                                "Posyandu"
-                              : "Global"}
-                          </td>
-                          <td className="px-4 py-3 text-slate-600">{s.experienceYears} tahun</td>
-                          <td className="px-4 py-3 text-slate-600">{s.rating} / 5</td>
-                          <td className="px-4 py-3">
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                s.available
-                                  ? "bg-emerald-100 text-emerald-800"
-                                  : "bg-slate-100 text-slate-500"
-                              }`}
-                            >
-                              {s.available ? "Tersedia" : "Nonaktif"}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <div className="flex items-center justify-end gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => openEditSpecialist(s)}
-                                className="rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-bold text-slate-700 shadow-sm hover:bg-slate-50"
-                              >
-                                Edit
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteSpecialist(s.id, s.name)}
-                                className="rounded border border-rose-200 bg-white px-2 py-1 text-[11px] font-bold text-rose-600 shadow-sm hover:bg-rose-50"
-                              >
-                                Hapus
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* ========================================================= */}
-        {/* TAB: PETUGAS / TENAGA MEDIS (ADMIN POSYANDU)              */}
-        {/* ========================================================= */}
-        {activeTab === "petugas" && isPosyandu && (
-          <div className="space-y-6">
-            <div className="flex flex-col gap-3 border-b border-[#f1f5f9] pb-4 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h1 className="text-xl font-black text-[#047857]">Petugas / Tenaga Medis</h1>
-                <p className="mt-0.5 text-xs text-[#64748B]">
-                  Kelola tenaga medis yang tampil pada fitur Telekonsultasi untuk wilayah{" "}
-                  <strong className="text-emerald-700">{posyanduName || "Posyandu Anda"}</strong>.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={openAddSpecialist}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#047857] px-3.5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#059669]"
-              >
-                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="12" y1="5" x2="12" y2="19" />
-                  <line x1="5" y1="12" x2="19" y2="12" />
-                </svg>
-                <span>Tambah Petugas</span>
-              </button>
-            </div>
-
-            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-              {specialistsLoading ? (
-                <div className="py-10 text-center text-xs text-slate-500">
-                  Memuat data petugas...
-                </div>
-              ) : specialists.length === 0 ? (
-                <div className="py-10 text-center text-xs text-slate-500">
-                  <p className="font-semibold text-slate-700">Belum ada petugas terdaftar.</p>
-                  <p className="mt-1">Klik &quot;Tambah Petugas&quot; untuk menambahkan tenaga medis wilayah Anda.</p>
-                </div>
-              ) : (
-                <div className="divide-y divide-[#F1F5F9]">
-                  {specialists.map((s) => (
-                    <div
-                      key={s.id}
-                      className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-sm font-bold text-slate-900">{s.name}</p>
-                          <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-700">
-                            {s.typeLabel || s.type}
-                          </span>
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                              s.available
-                                ? "bg-emerald-100 text-emerald-800"
-                                : "bg-slate-100 text-slate-500"
-                            }`}
-                          >
-                            {s.available ? "Tersedia" : "Nonaktif"}
-                          </span>
-                        </div>
-                        <p className="mt-1 text-[11px] text-slate-500">
-                          {s.title} • {s.experienceYears} tahun • Rating {s.rating}/5
-                        </p>
-                        {s.focus.length > 0 && (
-                          <div className="mt-1 flex flex-wrap gap-1">
-                            {s.focus.map((focus) => (
-                              <span
-                                key={focus}
-                                className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800"
-                              >
-                                {focus}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteSpecialist(s.id, s.name)}
-                        className="self-start rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-[11px] font-bold text-rose-600 shadow-sm transition hover:bg-rose-50 sm:self-center"
-                      >
-                        Hapus
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
           </div>
         )}
 
@@ -2827,9 +2371,9 @@ export default function AdminDashboardClient({
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#f1f5f9] pb-4">
               <div>
-                <h1 className="text-xl font-black text-[#047857]">Manajemen Telekonsultasi Tenaga Medis</h1>
+                <h1 className="text-xl font-black text-[#047857]">Manajemen Telekonsultasi</h1>
                 <p className="text-xs text-[#64748B] mt-0.5">
-                  Triage pengajuan konsultasi daring ibu ke Bidan Komunitas, Ahli Gizi / Dietisien, dan Dokter Spesialis Anak.
+                  Triage pengajuan konsultasi daring ibu untuk ditindaklanjuti oleh kader/tenaga kesehatan.
                 </p>
               </div>
 
@@ -2895,7 +2439,7 @@ export default function AdminDashboardClient({
                         {c.status}
                       </span>
                       <span className="text-xs font-bold text-[#144E83]">
-                        {c.specialistType} - {c.specialistName}
+                        Jadwal: {c.scheduledDate}
                       </span>
                     </div>
 
@@ -3123,76 +2667,7 @@ export default function AdminDashboardClient({
         )}
 
         {/* ========================================================= */}
-        {/* TAB 6: REKOMENDASI MENU HARIAN (CMS)                       */}
-        {/* ========================================================= */}
-        {activeTab === "cms" && (
-          <div className="space-y-6">
-            <div className="border-b border-[#f1f5f9] pb-3">
-              <h1 className="text-xl font-black text-[#047857]">Kelola Rekomendasi Menu Harian Anak</h1>
-              <p className="text-xs text-[#64748B] mt-0.5">
-                Kelola menu rekomendasi gizi seimbang yang tampil di antarmuka anak.
-              </p>
-            </div>
-
-            {/* Recommendations Menu Section */}
-            <div className="rounded-xl border border-[#f1f5f9] bg-white p-5 shadow-sm">
-              <div className="flex items-center justify-between border-b border-[#F1F5F9] pb-3">
-                <h3 className="text-sm font-black text-[#047857]">Rekomendasi Menu Harian Anak</h3>
-                <button
-                  type="button"
-                  onClick={() => setShowAddMenu(!showAddMenu)}
-                  className="rounded-lg bg-[#047857] px-2.5 py-1 text-xs font-bold text-white hover:bg-[#059669]"
-                >
-                  {showAddMenu ? "Tutup Form" : "+ Tambah Menu Harian"}
-                </button>
-              </div>
-
-              {showAddMenu && (
-                <form onSubmit={handleAddMenu} className="mt-3 space-y-3 rounded-lg bg-[#f8fafc] p-3 border border-[#f1f5f9]">
-                  <input
-                    type="text"
-                    placeholder="Judul Menu (cth: Sayur Bayam Jagung Manis)"
-                    value={newMenu.title}
-                    onChange={(e) => setNewMenu({ ...newMenu, title: e.target.value })}
-                    className="w-full rounded border border-[#CBD5E1] bg-white p-2 text-xs"
-                    required
-                  />
-                  <input
-                    type="text"
-                    placeholder="Catatan Gizi (cth: Kaya serat, rendah indeks glikemik)"
-                    value={newMenu.note}
-                    onChange={(e) => setNewMenu({ ...newMenu, note: e.target.value })}
-                    className="w-full rounded border border-[#CBD5E1] bg-white p-2 text-xs"
-                    required
-                  />
-                  <button type="submit" className="rounded bg-[#047857] px-4 py-2 text-xs font-bold text-white">
-                    Simpan Menu
-                  </button>
-                </form>
-              )}
-
-              <div className="mt-3 space-y-2">
-                {menus.map((m) => (
-                  <div key={m.id} className="flex items-center justify-between rounded border border-[#F1F5F9] p-3 hover:bg-[#f8fafc]">
-                    <div>
-                      <p className="font-bold text-xs text-[#0F172A]">{m.title}</p>
-                      <p className="text-[11px] text-[#64748B]">{m.note}</p>
-                    </div>
-                    <button
-                      onClick={() => handleDelete("menu", m.id)}
-                      className="text-xs font-bold text-rose-600 hover:underline"
-                    >
-                      Hapus
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ========================================================= */}
-        {/* TAB 7: KONFIGURASI AI & CHATBOT                            */}
+        {/* TAB 6: KONFIGURASI AI & CHATBOT                            */}
         {/* ========================================================= */}
         {activeTab === "bot" && (
           <div className="space-y-6">
@@ -3825,7 +3300,7 @@ export default function AdminDashboardClient({
                 <p className="text-xs text-[#64748B]">Topik Pengajuan:</p>
                 <p className="text-sm font-bold text-[#0F172A]">{activeConsultationModal.topic}</p>
                 <p className="text-xs text-[#64748B] mt-1">
-                  Tenaga Medis: {activeConsultationModal.specialistName} ({activeConsultationModal.specialistType})
+                  Jadwal: {activeConsultationModal.scheduledDate}
                 </p>
               </div>
 
@@ -4308,196 +3783,6 @@ export default function AdminDashboardClient({
                   className="rounded-lg bg-[#047857] px-5 py-2 text-xs font-bold text-white hover:bg-[#059669] disabled:opacity-50"
                 >
                   {foodSaving ? "Menyimpan..." : "Simpan Makanan"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================= */}
-      {/* MODAL: FORM MASTER TENAGA MEDIS                            */}
-      {/* ========================================================= */}
-      {showSpecialistModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#F1F5F9] pb-3">
-              <div>
-                <h3 className="text-base font-black text-[#047857]">
-                  {editingSpecialistId ? "Edit Tenaga Medis" : "Tambah Tenaga Medis"}
-                </h3>
-                <p className="mt-0.5 text-xs text-[#64748B]">
-                  Data ini tampil sebagai pilihan pada fitur Telekonsultasi.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowSpecialistModal(false)}
-                className="rounded-xl p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-              >
-                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M18 6L6 18M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveSpecialist} className="mt-4 space-y-3">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-bold text-[#0F172A]">Nama & Gelar *</label>
-                  <input
-                    type="text"
-                    required
-                    value={specialistForm.name}
-                    onChange={(e) => setSpecialistForm({ ...specialistForm, name: e.target.value })}
-                    className="mt-1 w-full rounded-lg border border-[#CBD5E1] p-2 text-xs"
-                    placeholder="cth: dr. Bambang Irawan, Sp.A"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-[#0F172A]">Jabatan / Spesialisasi *</label>
-                  <input
-                    type="text"
-                    required
-                    value={specialistForm.title}
-                    onChange={(e) => setSpecialistForm({ ...specialistForm, title: e.target.value })}
-                    className="mt-1 w-full rounded-lg border border-[#CBD5E1] p-2 text-xs"
-                    placeholder="cth: Spesialis Anak & Endokrinologi Pediatri"
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-bold text-[#0F172A]">Tipe Tenaga Medis *</label>
-                  <select
-                    value={specialistForm.type}
-                    onChange={(e) =>
-                      setSpecialistForm({
-                        ...specialistForm,
-                        type: e.target.value as "BIDAN" | "AHLI_GIZI" | "DOKTER",
-                      })
-                    }
-                    className="mt-1 w-full rounded-lg border border-[#CBD5E1] bg-white p-2 text-xs"
-                  >
-                    <option value="DOKTER">Dokter</option>
-                    <option value="BIDAN">Bidan</option>
-                    <option value="AHLI_GIZI">Ahli Gizi</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-[#0F172A]">Label Tipe</label>
-                  <input
-                    type="text"
-                    value={specialistForm.typeLabel}
-                    onChange={(e) => setSpecialistForm({ ...specialistForm, typeLabel: e.target.value })}
-                    className="mt-1 w-full rounded-lg border border-[#CBD5E1] p-2 text-xs"
-                    placeholder="cth: Dokter Spesialis Anak"
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div>
-                  <label className="block text-xs font-bold text-[#0F172A]">Pengalaman (tahun)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={60}
-                    value={specialistForm.experienceYears}
-                    onChange={(e) => setSpecialistForm({ ...specialistForm, experienceYears: Number(e.target.value) })}
-                    className="mt-1 w-full rounded-lg border border-[#CBD5E1] p-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-[#0F172A]">Rating (0-5)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={5}
-                    step="0.01"
-                    value={specialistForm.rating}
-                    onChange={(e) => setSpecialistForm({ ...specialistForm, rating: Number(e.target.value) })}
-                    className="mt-1 w-full rounded-lg border border-[#CBD5E1] p-2 text-xs"
-                  />
-                </div>
-                <div className="flex items-end pb-2">
-                  <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700">
-                    <input
-                      type="checkbox"
-                      checked={specialistForm.available}
-                      onChange={(e) => setSpecialistForm({ ...specialistForm, available: e.target.checked })}
-                      className="h-4 w-4 rounded border-slate-300 text-emerald-600"
-                    />
-                    Tersedia untuk konsultasi
-                  </label>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-[#0F172A]">Fokus Layanan (pisahkan dengan koma)</label>
-                <input
-                  type="text"
-                  value={specialistForm.focusText}
-                  onChange={(e) => setSpecialistForm({ ...specialistForm, focusText: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-[#CBD5E1] p-2 text-xs"
-                  placeholder="cth: Pencegahan Diabetes Anak, Porsi Gizi Seimbang"
-                />
-              </div>
-
-              {isSuperAdmin && (
-                <div>
-                  <label className="block text-xs font-bold text-[#0F172A]">
-                    Posyandu (opsional)
-                  </label>
-                  <select
-                    value={specialistForm.posyanduId}
-                    onChange={(e) =>
-                      setSpecialistForm({
-                        ...specialistForm,
-                        posyanduId: e.target.value,
-                      })
-                    }
-                    className="mt-1 w-full rounded-lg border border-[#CBD5E1] bg-white p-2 text-xs"
-                  >
-                    <option value="">Global / Semua Wilayah</option>
-                    {posyandus.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} ({p.code})
-                      </option>
-                    ))}
-                  </select>
-                  <p className="mt-1 text-[11px] text-slate-500">
-                    Kosongkan untuk menjadikan tenaga medis tersedia di semua wilayah.
-                  </p>
-                </div>
-              )}
-
-              <div>
-                <label className="block text-xs font-bold text-[#0F172A]">URL Avatar (opsional)</label>
-                <input
-                  type="text"
-                  value={specialistForm.avatarUrl}
-                  onChange={(e) => setSpecialistForm({ ...specialistForm, avatarUrl: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-[#CBD5E1] p-2 text-xs font-mono"
-                  placeholder="/avatars/spec-dokter.png"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 border-t border-[#F1F5F9] pt-3">
-                <button
-                  type="button"
-                  onClick={() => setShowSpecialistModal(false)}
-                  className="rounded-lg border border-[#CBD5E1] px-4 py-2 text-xs font-bold text-[#64748B]"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={specialistSaving}
-                  className="rounded-lg bg-[#047857] px-5 py-2 text-xs font-bold text-white hover:bg-[#059669] disabled:opacity-50"
-                >
-                  {specialistSaving ? "Menyimpan..." : "Simpan Tenaga Medis"}
                 </button>
               </div>
             </form>
