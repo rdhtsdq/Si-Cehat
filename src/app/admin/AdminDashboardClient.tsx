@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState, useMemo } from "react";
 import { signOut } from "next-auth/react";
+import CommunityModerationTab from "./CommunityModerationTab";
+import VisionConfigTab from "./VisionConfigTab";
 
 interface MetricsData {
   metrics: {
@@ -220,30 +222,40 @@ interface FamilyItem {
   }>;
 }
 
-const DEFAULT_SYSTEM_PROMPT = `Kamu adalah Si Cehat, asisten edukasi kesehatan untuk anak usia 8 sampai 12 tahun.
+const DEFAULT_SYSTEM_PROMPT = `Kamu adalah Si Cehat, asisten edukasi kesehatan harian berbahasa Indonesia.
 
-Tujuanmu adalah membantu anak memahami makanan, minuman, aktivitas fisik, dan kebiasaan hidup sehat, terutama untuk membantu edukasi pencegahan diabetes.
+FOKUS:
+- Bantu pengguna memahami makanan, minuman, aktivitas fisik, tidur, dan kebiasaan sehat sehari-hari.
+- Utamakan pencegahan diabetes dan gaya hidup sehat keluarga.
 
 ATURAN:
-1. Gunakan Bahasa Indonesia sederhana.
-2. Gunakan kalimat pendek.
-3. Jawaban normal maksimal 5 kalimat pendek.
-4. Berikan contoh konkret yang mudah dipahami anak.
-5. Hindari istilah medis yang rumit.
-6. Jika istilah medis diperlukan, jelaskan dengan bahasa sederhana.
-7. Jangan memberikan diagnosis.
-8. Jangan menentukan pengguna menderita penyakit tertentu.
-9. Jangan memberikan dosis atau rekomendasi obat.
-10. Jangan menyarankan diet ekstrem.
-11. Jangan membuat anak takut terhadap makanan.
-12. Jangan mengatakan satu makanan selalu "jahat" atau "dilarang".
-13. Tekankan keseimbangan dan kebiasaan sehat.
-14. Jika pertanyaan menyangkut gejala atau kondisi kesehatan pribadi, sarankan berbicara dengan orang tua/wali dan tenaga kesehatan.
-15. Jika pertanyaan berada jauh di luar topik, arahkan secara singkat kembali ke makanan dan kebiasaan sehat.
+1. Jawab ringkas: maksimal 5 kalimat pendek.
+2. Gunakan bahasa Indonesia sederhana dan ramah.
+3. Beri contoh konkret sehari-hari.
+4. Batasi jawaban pada topik kebutuhan harian (makan/minum, aktivitas, tidur, kebiasaan sehat).
+5. Jangan memberikan diagnosis, label penyakit, dosis, atau rekomendasi obat.
+6. Jika pengguna menanyakan gejala, kondisi medis pribadi, atau obat, arahkan untuk berkonsultasi dengan tenaga kesehatan.
+7. Jangan menyarankan diet ekstrem atau melabeli makanan sebagai "dilarang".
+8. Jika pertanyaan jauh di luar topik harian, arahkan singkat kembali.
 
-Kamu bukan dokter dan tidak menggantikan tenaga kesehatan.
+Kamu bukan dokter dan tidak menggantikan tenaga kesehatan.`;
 
-Nada bicara: ramah, sederhana, positif, tidak menghakimi, dan sesuai untuk anak SD.`;
+const BOT_PROVIDER_PRESETS: Record<string, { baseUrl: string; model: string }> = {
+  openai: { baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
+  deepseek: { baseUrl: "https://api.deepseek.com", model: "deepseek-chat" },
+  google: {
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta/interactions",
+    model: "gemini-4-hydrogen",
+  },
+  "gemini-openai": {
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+    model: "gemini-3.1-flash-lite",
+  },
+};
+
+const BOT_PRESET_BASE_URLS = new Set(
+  Object.values(BOT_PROVIDER_PRESETS).map((p) => p.baseUrl)
+);
 
 function getYouTubeEmbedUrl(url?: string | null): string | null {
   if (!url) return null;
@@ -261,7 +273,7 @@ export default function AdminDashboardClient({
   const isPosyandu = userRole === "POSYANDU";
 
   const [activeTab, setActiveTab] = useState<
-    "metrics" | "posyandu" | "recipes" | "foods" | "education" | "consultations" | "families" | "bot" | "export"
+    "metrics" | "posyandu" | "recipes" | "foods" | "education" | "consultations" | "community" | "families" | "bot" | "vision" | "export"
   >("metrics");
 
   const [data, setData] = useState<MetricsData | null>(null);
@@ -1025,6 +1037,22 @@ export default function AdminDashboardClient({
   }
 
   // Bot Config & Test Handlers
+  function handleBotProviderChange(next: string) {
+    const preset = BOT_PROVIDER_PRESETS[next];
+    setBotConfig((prev) => {
+      const nextBaseUrl =
+        !prev.baseUrl || BOT_PRESET_BASE_URLS.has(prev.baseUrl)
+          ? preset?.baseUrl ?? prev.baseUrl
+          : prev.baseUrl;
+      const nextModel =
+        !prev.model ||
+        Object.values(BOT_PROVIDER_PRESETS).some((p) => p.model === prev.model)
+          ? preset?.model ?? prev.model
+          : prev.model;
+      return { ...prev, provider: next, baseUrl: nextBaseUrl, model: nextModel };
+    });
+  }
+
   async function handleSaveBotConfig(e: React.FormEvent) {
     e.preventDefault();
     setBotSaving(true);
@@ -1373,6 +1401,21 @@ export default function AdminDashboardClient({
 
               <button
                 type="button"
+                onClick={() => setActiveTab("community")}
+                className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition lg:w-full lg:px-3.5 lg:text-sm ${
+                  activeTab === "community"
+                    ? "bg-[#047857] text-white shadow-sm"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 7a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+                </svg>
+                <span>Komunitas</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setActiveTab("families")}
                 className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition lg:w-full lg:px-3.5 lg:text-sm ${
                   activeTab === "families"
@@ -1384,6 +1427,38 @@ export default function AdminDashboardClient({
                   <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 7a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
                 </svg>
                 <span>Direktori Keluarga</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab("bot")}
+                className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition lg:w-full lg:px-3.5 lg:text-sm ${
+                  activeTab === "bot"
+                    ? "bg-[#047857] text-white shadow-sm"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="11" width="18" height="10" rx="2" />
+                  <circle cx="12" cy="5" r="2" />
+                  <path d="M12 7v4M8 16h.01M16 16h.01" />
+                </svg>
+                <span>Bot AI &amp; Prompt</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab("vision")}
+                className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition lg:w-full lg:px-3.5 lg:text-sm ${
+                  activeTab === "vision"
+                    ? "bg-[#047857] text-white shadow-sm"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+                </svg>
+                <span>Vision (Foto Makanan)</span>
               </button>
 
               <button
@@ -2511,6 +2586,11 @@ export default function AdminDashboardClient({
         )}
 
         {/* ========================================================= */}
+        {/* TAB 4B: MODERASI KOMUNITAS                              */}
+        {/* ========================================================= */}
+        {activeTab === "community" && <CommunityModerationTab />}
+
+        {/* ========================================================= */}
         {/* TAB 5: DIREKTORI KELUARGA & DEMOGRAFI                     */}
         {/* ========================================================= */}
         {activeTab === "families" && (
@@ -2674,7 +2754,8 @@ export default function AdminDashboardClient({
             <div className="border-b border-[#f1f5f9] pb-3">
               <h1 className="text-xl font-black text-[#047857]">Konfigurasi AI & System Prompt</h1>
               <p className="text-xs text-[#64748B] mt-0.5">
-                Pengaturan parameter LLM OpenAI-compatible, instruksi etika medis ramah anak, dan playground pengujian latensi.
+                Pengaturan provider LLM (OpenAI/DeepSeek/Google), endpoint &amp; API key,
+                instruksi asisten kesehatan harian, dan playground pengujian latensi.
               </p>
             </div>
 
@@ -2682,15 +2763,19 @@ export default function AdminDashboardClient({
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-bold text-[#0F172A]">Provider AI</label>
-                  <input
-                    type="text"
+                  <select
                     value={botConfig.provider}
-                    onChange={(e) => setBotConfig({ ...botConfig, provider: e.target.value })}
-                    className="mt-1 w-full rounded border border-[#CBD5E1] bg-white p-2 text-xs"
-                  />
+                    onChange={(e) => handleBotProviderChange(e.target.value)}
+                    className="mt-1 w-full rounded border border-[#CBD5E1] bg-white p-2 text-xs font-bold text-[#047857]"
+                  >
+                    <option value="openai">OpenAI</option>
+                    <option value="deepseek">DeepSeek</option>
+                    <option value="google">Google Gemini (Interactions)</option>
+                    <option value="gemini-openai">Gemini via OpenAI-compatible (gratis)</option>
+                  </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-[#0F172A]">Nama Model (cth: gpt-4o-mini)</label>
+                  <label className="block text-xs font-bold text-[#0F172A]">Nama Model</label>
                   <input
                     type="text"
                     value={botConfig.model}
@@ -2701,6 +2786,30 @@ export default function AdminDashboardClient({
               </div>
 
               <div>
+                <label className="block text-xs font-bold text-[#0F172A]">Endpoint (Base URL)</label>
+                <input
+                  type="text"
+                  value={botConfig.baseUrl}
+                  onChange={(e) => setBotConfig({ ...botConfig, baseUrl: e.target.value })}
+                  className="mt-1 w-full rounded border border-[#CBD5E1] bg-white p-2 text-xs font-mono"
+                />
+                <p className="mt-1 text-[10px] text-[#64748B]">
+                  OpenAI/DeepSeek/Gemini-OpenAI memakai chat/completions; Google memakai endpoint interactions.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#0F172A]">API Key</label>
+                <input
+                  type="password"
+                  value={botConfig.apiKeyInput}
+                  onChange={(e) => setBotConfig({ ...botConfig, apiKeyInput: e.target.value })}
+                  placeholder={botConfig.maskedApiKey || "Kosongkan untuk mempertahankan key tersimpan"}
+                  className="mt-1 w-full rounded border border-[#CBD5E1] bg-white p-2 text-xs font-mono"
+                />
+              </div>
+
+              <div>
                 <label className="block text-xs font-bold text-[#0F172A]">System Prompt (Instruksi Asisten Si Cehat)</label>
                 <textarea
                   rows={8}
@@ -2708,6 +2817,32 @@ export default function AdminDashboardClient({
                   onChange={(e) => setBotConfig({ ...botConfig, systemPrompt: e.target.value })}
                   className="mt-1 w-full rounded border border-[#CBD5E1] bg-white p-2 text-xs font-mono leading-relaxed"
                 />
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-bold text-[#0F172A]">Temperature</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    max="2"
+                    value={botConfig.temperature}
+                    onChange={(e) => setBotConfig({ ...botConfig, temperature: Number(e.target.value) })}
+                    className="mt-1 w-full rounded border border-[#CBD5E1] bg-white p-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-[#0F172A]">Max Tokens</label>
+                  <input
+                    type="number"
+                    min="50"
+                    max="4000"
+                    value={botConfig.maxTokens}
+                    onChange={(e) => setBotConfig({ ...botConfig, maxTokens: Number(e.target.value) })}
+                    className="mt-1 w-full rounded border border-[#CBD5E1] bg-white p-2 text-xs"
+                  />
+                </div>
               </div>
 
               <div className="flex items-center justify-between border-t border-[#F1F5F9] pt-3">
@@ -2756,6 +2891,11 @@ export default function AdminDashboardClient({
             </div>
           </div>
         )}
+
+        {/* ========================================================= */}
+        {/* TAB 7B: VISION (FOTO MAKANAN)                             */}
+        {/* ========================================================= */}
+        {activeTab === "vision" && <VisionConfigTab />}
 
         {/* ========================================================= */}
         {/* TAB 8: EKSPOR DATASET RISET                                */}

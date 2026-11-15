@@ -1,7 +1,8 @@
-import { systemPrompt as defaultSystemPrompt, type ChatMessage } from "@/lib/chat";
+import type { ChatMessage } from "@/lib/chat";
 import { drizzleDb } from "../db";
 import { chatSessions, chatMessages } from "../db/schema";
 import { getResolvedBotConfig } from "./bot-config";
+import { buildChatRequestBody, extractChatContent } from "./chat-request";
 
 export interface AICompletionOptions {
   messages: ChatMessage[];
@@ -12,7 +13,7 @@ export interface AICompletionOptions {
 export interface AICompletionResult {
   reply: string;
   sessionId?: string;
-  provider: "openai" | "gemini" | "mock";
+  provider: string;
 }
 
 const EMERGENCY_OR_MED_KEYWORDS = [
@@ -66,33 +67,23 @@ export async function orchestrateAIChat(
   }
 
   const botConfig = await getResolvedBotConfig();
-  const baseUrl = botConfig.baseUrl;
-  const apiKey = botConfig.apiKey;
-  const model = botConfig.model;
-  const activeSystemPrompt = botConfig.systemPrompt || defaultSystemPrompt;
+  const activeSystemPrompt = botConfig.systemPrompt;
 
   let generatedReply = "";
-  let providerUsed: "openai" | "gemini" | "mock" = "openai";
+  let providerUsed: string = botConfig.provider;
 
-  const isMockKey = !apiKey || apiKey.includes("mock") || apiKey === "";
+  const isMockKey = !botConfig.apiKey || botConfig.apiKey.includes("mock");
 
   if (isMockKey) {
     providerUsed = "mock";
     generatedReply = getMockResponse(lastUserMessage);
   } else {
     try {
-      const response = await fetch(`${baseUrl}/chat/completions`, {
+      const request = buildChatRequestBody(botConfig, messages);
+      const response = await fetch(request.url, {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model,
-          temperature: botConfig.temperature ?? 0.5,
-          max_tokens: botConfig.maxTokens ?? 300,
-          messages: [{ role: "system", content: activeSystemPrompt }, ...messages],
-        }),
+        headers: request.headers,
+        body: JSON.stringify(request.body),
       });
 
       if (!response.ok) {
@@ -103,7 +94,7 @@ export async function orchestrateAIChat(
         providerUsed = "mock";
       } else {
         const json = await response.json();
-        const content = json.choices?.[0]?.message?.content?.trim();
+        const content = extractChatContent(botConfig.provider, json);
         if (content) {
           generatedReply = content;
         } else {

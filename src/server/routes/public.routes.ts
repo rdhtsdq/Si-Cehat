@@ -11,8 +11,11 @@ import {
   recommendedMenus,
 } from "../db/schema";
 import { getSession } from "../middleware/auth";
+import { getClientIp } from "../middleware/rate-limiter";
 import { chatMessageSchema } from "@/lib/chat";
 import { orchestrateAIChat } from "../services/ai-orchestrator";
+import { checkDailyQuota } from "../services/chat-quota";
+import { getServerEnv } from "../env";
 import {
   todayChallenge as defaultChallenge,
   dailyQuiz as defaultQuiz,
@@ -46,6 +49,27 @@ publicRoutes.post("/chat", async (c) => {
     }
 
     const { messages, childId, sessionId } = body.data;
+
+    const session = await getSession(c);
+    const identity = session?.user?.id
+      ? `user:${session.user.id}`
+      : `ip:${getClientIp(c)}`;
+    const quota = checkDailyQuota(identity, getServerEnv().CHAT_DAILY_LIMIT);
+
+    if (!quota.allowed) {
+      return c.json(
+        {
+          error: {
+            message:
+              "Batas pesan harian Si Cehat sudah tercapai. Coba lagi besok ya.",
+            code: "DAILY_QUOTA_EXCEEDED",
+            retryAfterSeconds: quota.retryAfterSeconds,
+          },
+        },
+        429
+      );
+    }
+
     const result = await orchestrateAIChat({
       messages,
       childId,

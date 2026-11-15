@@ -22,10 +22,28 @@ import {
   recommendedMenus,
   foodItems,
   botConfigs,
+  visionConfigs,
 } from "../db/schema";
 import { verifyAdmin, verifySuperAdmin } from "../middleware/auth";
 import { hashPassword } from "../utils/password";
-import { getResolvedBotConfig, maskApiKey } from "../services/bot-config";
+import {
+  getResolvedBotConfig,
+  maskApiKey,
+  normalizeBotProvider,
+  resolveBotPreset,
+} from "../services/bot-config";
+import {
+  getResolvedVisionConfig,
+  DEFAULT_VISION_PROMPT,
+} from "../services/vision-config";
+import {
+  buildVisionRequestBody,
+  extractVisionContent,
+} from "../services/vision";
+import {
+  buildChatRequestBody,
+  extractChatContent,
+} from "../services/chat-request";
 
 export const adminRoutes = new Hono();
 
@@ -2018,7 +2036,9 @@ adminRoutes.patch("/consultations/:id", async (c) => {
 
 // 8. GET, PUT /api/admin/bot-config & POST /api/admin/bot-config/test
 const updateBotConfigSchema = z.object({
-  provider: z.string().trim().min(1).default("openai"),
+  provider: z
+    .enum(["openai", "deepseek", "google", "gemini-openai"])
+    .default("openai"),
   model: z.string().trim().min(1).default("gpt-4o-mini"),
   baseUrl: z.string().trim().optional(),
   apiKey: z.string().trim().optional(),
@@ -2154,6 +2174,7 @@ adminRoutes.put("/bot-config", async (c) => {
 });
 
 const testConfigSchema = z.object({
+  provider: z.string().trim().optional(),
   model: z.string().trim().optional(),
   baseUrl: z.string().trim().optional(),
   apiKey: z.string().trim().optional(),
@@ -2178,48 +2199,59 @@ adminRoutes.post("/bot-config/test", async (c) => {
       : { testPrompt: "Halo Si Cehat!" };
 
     const resolved = await getResolvedBotConfig();
+    const provider = normalizeBotProvider(body.provider || resolved.provider);
+    const providerChanged = provider !== normalizeBotProvider(resolved.provider);
+    const preset = resolveBotPreset(provider);
 
-    const model = body.model || resolved.model;
-    const baseUrl = (body.baseUrl || resolved.baseUrl).replace(/\/$/, "");
+    const model =
+      body.model || (providerChanged ? preset.model : resolved.model);
+    const baseUrl = (
+      body.baseUrl ||
+      (providerChanged ? preset.baseUrl : resolved.baseUrl)
+    ).replace(/\/$/, "");
     const apiKey =
       body.apiKey && !body.apiKey.includes("••••")
         ? body.apiKey
         : resolved.apiKey;
     const systemPrompt = body.systemPrompt || resolved.systemPrompt;
     const temperature = body.temperature ?? resolved.temperature;
-    const maxTokens = body.maxTokens ?? 150;
+    const maxTokens = body.maxTokens ?? resolved.maxTokens;
     const testPrompt =
       body.testPrompt ||
       "Halo Si Cehat! Kenapa kita harus makan sayur setiap hari?";
 
-    if (!apiKey || apiKey.includes("mock") || apiKey === "") {
+    if (!apiKey || apiKey.includes("mock")) {
       return c.json({
         success: true,
         isMock: true,
         latencyMs: 12,
+        provider,
         model: `${model} (Simulasi Offline / Mock Key)`,
         reply:
-          "Halo Petualang Cilik! Sayur itu kaya serat dan vitamin yang membuat tubuhmu kuat, lincah bergerak, dan tidak mudah lemas!",
+          "Sayur kaya serat dan vitamin sehingga membantu tubuh tetap kuat, bergerak aktif, dan tidak mudah lemas.",
       });
     }
 
-    const startTime = performance.now();
+    const config = {
+      provider,
+      model,
+      baseUrl,
+      apiKey,
+      systemPrompt,
+      temperature,
+      maxTokens,
+      isDbOverride: resolved.isDbOverride,
+      isApiKeySet: Boolean(apiKey),
+    };
 
-    const response = await fetch(`${baseUrl}/chat/completions`, {
+    const startTime = performance.now();
+    const request = buildChatRequestBody(config, [
+      { role: "user", content: testPrompt },
+    ]);
+    const response = await fetch(request.url, {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model,
-        temperature,
-        max_tokens: maxTokens,
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: testPrompt },
-        ],
-      }),
+      headers: request.headers,
+      body: JSON.stringify(request.body),
     });
 
     const latencyMs = Math.round(performance.now() - startTime);
@@ -2239,13 +2271,14 @@ adminRoutes.post("/bot-config/test", async (c) => {
 
     const resJson = await response.json();
     const reply =
-      resJson.choices?.[0]?.message?.content?.trim() ||
+      extractChatContent(provider, resJson) ||
       "(Tidak ada balasan yang dihasilkan)";
 
     return c.json({
       success: true,
       isMock: false,
       latencyMs,
+      provider,
       model,
       reply,
     });
@@ -2255,6 +2288,220 @@ adminRoutes.post("/bot-config/test", async (c) => {
       error instanceof Error
         ? error.message
         : "Gagal menghubungi endpoint model.";
+    return c.json({ error: { message: msg } }, 500);
+  }
+});
+
+// =========================================================================
+// 9. VISION CONFIG (food-photo nutrition analysis)
+// =========================================================================
+
+const updateVisionConfigSchema = z.object({
+  provider: z
+    .enum(["openai", "deepseek", "google", "gemini-openai"])
+    .default("openai"),
+  model: z.string().trim().min(1).optional(),
+  baseUrl: z.string().trim().optional(),
+  apiKey: z.string().trim().optional(),
+  systemPrompt: z.string().trim().min(10).optional(),
+  temperature: z.number().min(0).max(2).optional(),
+  maxTokens: z.number().int().min(50).max(4000).optional(),
+});
+
+adminRoutes.get("/vision-config", async (c) => {
+  const authCheck = await verifyAdmin(c);
+  if (!authCheck.authorized) return authCheck.response;
+
+  try {
+    const config = await getResolvedVisionConfig();
+    return c.json({
+      config: {
+        provider: config.provider,
+        model: config.model,
+        baseUrl: config.baseUrl,
+        maskedApiKey: maskApiKey(config.apiKey),
+        isApiKeySet: config.isApiKeySet,
+        systemPrompt: config.systemPrompt,
+        temperature: config.temperature,
+        maxTokens: config.maxTokens,
+        isDbOverride: config.isDbOverride,
+      },
+    });
+  } catch (error) {
+    console.error("Fetch vision config error:", error);
+    return c.json(
+      { error: { message: "Gagal mengambil konfigurasi vision." } },
+      500
+    );
+  }
+});
+
+adminRoutes.put("/vision-config", async (c) => {
+  const authCheck = await verifyAdmin(c);
+  if (!authCheck.authorized) return authCheck.response;
+
+  try {
+    const json = await c.req.json().catch(() => null);
+    const parsed = updateVisionConfigSchema.safeParse(json);
+    if (!parsed.success) {
+      return c.json(
+        {
+          error: {
+            message:
+              "Data konfigurasi tidak valid: " +
+              (parsed.error.issues[0]?.message || ""),
+          },
+        },
+        400
+      );
+    }
+
+    const { provider, model, baseUrl, apiKey, systemPrompt, temperature, maxTokens } =
+      parsed.data;
+
+    const [existing] = await drizzleDb
+      .select()
+      .from(visionConfigs)
+      .where(eq(visionConfigs.id, "default"))
+      .limit(1);
+
+    let finalApiKey: string | null = null;
+    if (apiKey && !apiKey.includes("••••") && apiKey.trim().length > 0) {
+      finalApiKey = apiKey.trim();
+    } else if (existing?.apiKey) {
+      finalApiKey = existing.apiKey;
+    }
+
+    const now = new Date();
+    const [updated] = existing
+      ? await drizzleDb
+          .update(visionConfigs)
+          .set({
+            provider,
+            model: model ?? existing.model,
+            baseUrl: baseUrl ?? existing.baseUrl,
+            apiKey: finalApiKey,
+            systemPrompt: systemPrompt ?? existing.systemPrompt,
+            temperature: temperature ?? existing.temperature,
+            maxTokens: maxTokens ?? existing.maxTokens,
+            updatedAt: now,
+          })
+          .where(eq(visionConfigs.id, "default"))
+          .returning()
+      : await drizzleDb
+          .insert(visionConfigs)
+          .values({
+            id: "default",
+            provider,
+            model: model || "gpt-4o-mini",
+            baseUrl: baseUrl || null,
+            apiKey: finalApiKey,
+            systemPrompt: systemPrompt || DEFAULT_VISION_PROMPT,
+            temperature: temperature ?? 0.1,
+            maxTokens: maxTokens ?? 400,
+            updatedAt: now,
+          })
+          .returning();
+
+    return c.json({
+      success: true,
+      config: {
+        provider: updated.provider,
+        model: updated.model,
+        baseUrl: updated.baseUrl || "",
+        maskedApiKey: maskApiKey(updated.apiKey),
+        isApiKeySet: Boolean(updated.apiKey && updated.apiKey.length > 0),
+        systemPrompt: updated.systemPrompt,
+        temperature: updated.temperature,
+        maxTokens: updated.maxTokens,
+        isDbOverride: true,
+      },
+    });
+  } catch (error) {
+    console.error("Save vision config error:", error);
+    return c.json(
+      { error: { message: "Gagal menyimpan konfigurasi vision." } },
+      500
+    );
+  }
+});
+
+const testVisionConfigSchema = z.object({
+  testPrompt: z
+    .string()
+    .trim()
+    .default("Sebutkan satu jenis makanan pada gambar dan estimasi gizinya."),
+  imageBase64: z.string().trim().optional(),
+});
+
+adminRoutes.post("/vision-config/test", async (c) => {
+  const authCheck = await verifyAdmin(c);
+  if (!authCheck.authorized) return authCheck.response;
+
+  try {
+    const json = await c.req.json().catch(() => ({}));
+    const parsed = testVisionConfigSchema.safeParse(json);
+    const body = parsed.success
+      ? parsed.data
+      : { testPrompt: "Sebutkan satu jenis makanan." };
+
+    const resolved = await getResolvedVisionConfig();
+
+    if (!resolved.isApiKeySet) {
+      return c.json({
+        success: true,
+        isMock: true,
+        latencyMs: 8,
+        model: `${resolved.model} (Mock Key)`,
+        reply:
+          '[{"name":"nasi putih","weightGram":150,"caloriesKkal":195,"carbsGram":42,"proteinGram":4,"fatGram":0.5,"sugarGram":0,"fiberGram":1}]',
+      });
+    }
+
+    const request = buildVisionRequestBody(resolved, {
+      prompt: body.testPrompt || resolved.systemPrompt,
+      imageBase64: body.imageBase64 || null,
+    });
+
+    const startTime = performance.now();
+    const response = await fetch(request.url, {
+      method: "POST",
+      headers: request.headers,
+      body: JSON.stringify(request.body),
+    });
+    const latencyMs = Math.round(performance.now() - startTime);
+
+    if (!response.ok) {
+      const errText = await response.text().catch(() => "Unknown error");
+      return c.json(
+        {
+          error: {
+            message: `Upstream error (${response.status}): ${errText.slice(0, 300)}`,
+            status: response.status,
+          },
+        },
+        502
+      );
+    }
+
+    const resJson = await response.json();
+    const reply =
+      extractVisionContent(resolved.provider, resJson) || "(Tidak ada output)";
+
+    return c.json({
+      success: true,
+      isMock: false,
+      latencyMs,
+      model: resolved.model,
+      provider: resolved.provider,
+      reply,
+    });
+  } catch (error: unknown) {
+    console.error("Test vision config error:", error);
+    const msg =
+      error instanceof Error
+        ? error.message
+        : "Gagal menghubungi endpoint vision.";
     return c.json({ error: { message: msg } }, 500);
   }
 });

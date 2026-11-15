@@ -7,6 +7,8 @@ import {
   screeningRecords,
   growthMeasurements,
   consultations,
+  communityPosts,
+  communityComments,
   detailedFoodLogs,
   challenges,
   quizzes,
@@ -244,6 +246,76 @@ async function main() {
       });
     }
     console.log("Created sample mother, child, screening, and consultation data.");
+  }
+
+  // Community seed (post-moderation demo content authored by the sample mother)
+  const [communityMother] = await drizzleDb
+    .select({ id: guardians.id })
+    .from(guardians)
+    .where(eq(guardians.email, "ibu.rina@example.com"))
+    .limit(1);
+
+  if (communityMother) {
+    const [{ total: communityPostCount }] = await drizzleDb
+      .select({ total: count() })
+      .from(communityPosts);
+
+    if (communityPostCount === 0) {
+      const [postA, postB, postC] = await drizzleDb
+        .insert(communityPosts)
+        .values([
+          {
+            guardianId: communityMother.id,
+            title: "Tips Mengurangi Jajanan Manis Saat Istirahat Sekolah",
+            content:
+              "Saya membiasakan membawakan bekal buah potong dingin dan air putih dingin dengan botol lucu. Alhamdulillah anak saya mulai terbiasa tidak jajan manis di kantin!",
+            likeCount: 24,
+            commentCount: 2,
+          },
+          {
+            guardianId: communityMother.id,
+            title: "Ide Variasi Sayur Asem Segar Tanpa Vetsin Berlebih",
+            content:
+              "Kombinasi asam jawa alami dengan kemiri sangrai dan sedikit lengkuas membuat kuah sayur asem gurih segar tanpa perlu pemanis tambahan. Anak-anak sangat suka kuahnya.",
+            likeCount: 19,
+            commentCount: 1,
+          },
+          {
+            guardianId: communityMother.id,
+            title: "Ajak Anak Minum Air Putih Tanpa Dipaksa",
+            content:
+              "Gunakan botol lucu bertanda garis ukur dan jadikan minum air sebagai kebiasaan sebelum dan sesudah bermain. Konsisten dan beri contoh langsung.",
+            likeCount: 31,
+            commentCount: 1,
+          },
+        ])
+        .returning();
+
+      await drizzleDb.insert(communityComments).values([
+        {
+          postId: postA.id,
+          guardianId: communityMother.id,
+          content: "Terima kasih sudah berbagi! Mau coba cara ini untuk anak saya.",
+        },
+        {
+          postId: postA.id,
+          guardianId: communityMother.id,
+          content: "Setuju, bekal buah potong lebih sehat dan mengenyangkan.",
+        },
+        {
+          postId: postB.id,
+          guardianId: communityMother.id,
+          content: "Cocok untuk menu makan siang keluarga.",
+        },
+        {
+          postId: postC.id,
+          guardianId: communityMother.id,
+          content: "Botol bertanda garis ukur sangat membantu.",
+        },
+      ]);
+
+      console.log("Created sample community posts and comments.");
+    }
   }
 
   // 1. Challenges

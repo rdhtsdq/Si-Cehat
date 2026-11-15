@@ -129,12 +129,11 @@ export default function AdminLoginPage() {
       <div className="mx-auto max-w-md">
         <header className="mb-8 text-center">
           <Link className="inline-flex items-center gap-2.5" href="/">
-            <span className="grid h-11 w-11 place-items-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm shadow-emerald-600/30">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-                <path d="M12 21c-4.5 0-8-3.2-8-7.2C4 8.3 8.5 3.8 12 2c3.5 1.8 8 6.3 8 11.8 0 4-3.5 7.2-8 7.2Z" />
-                <path d="M12 21V11" />
-              </svg>
-            </span>
+            <img
+              src="/icons/app-icon-192x192.png"
+              alt="Logo Si Cehat"
+              className="h-11 w-11 rounded-xl shadow-sm shadow-emerald-600/20"
+            />
             <span className="text-2xl font-extrabold tracking-tight text-slate-900">Si Cehat</span>
           </Link>
           <p className="mt-3 text-sm font-semibold text-slate-500">

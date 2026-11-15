@@ -73,12 +73,11 @@ export default function LandingPage() {
       <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/80 backdrop-blur-md">
         <nav className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3.5 sm:px-8">
           <a href="#beranda" className="flex items-center gap-2.5">
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm shadow-emerald-600/30">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-                <path d="M12 21c-4.5 0-8-3.2-8-7.2C4 8.3 8.5 3.8 12 2c3.5 1.8 8 6.3 8 11.8 0 4-3.5 7.2-8 7.2Z" />
-                <path d="M12 21V11" />
-              </svg>
-            </span>
+            <img
+              src="/icons/app-icon-192x192.png"
+              alt="Logo Si Cehat"
+              className="h-10 w-10 rounded-xl shadow-sm shadow-emerald-600/20"
+            />
             <span className="text-xl font-extrabold tracking-tight text-slate-900">Si Cehat</span>
           </a>
 
@@ -248,12 +247,11 @@ export default function LandingPage() {
       <footer className="border-t border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-5 py-8 sm:flex-row sm:px-8">
           <div className="flex items-center gap-2.5">
-            <span className="grid h-9 w-9 place-items-center rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600 text-white">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
-                <path d="M12 21c-4.5 0-8-3.2-8-7.2C4 8.3 8.5 3.8 12 2c3.5 1.8 8 6.3 8 11.8 0 4-3.5 7.2-8 7.2Z" />
-                <path d="M12 21V11" />
-              </svg>
-            </span>
+            <img
+              src="/icons/app-icon-192x192.png"
+              alt="Logo Si Cehat"
+              className="h-9 w-9 rounded-lg shadow-sm shadow-emerald-600/20"
+            />
             <span className="text-lg font-extrabold tracking-tight text-slate-900">Si Cehat</span>
           </div>
 

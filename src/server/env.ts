@@ -48,6 +48,12 @@ const serverEnvSchema = z.object({
   AI_API_KEY: z.string().optional().default(""),
   AI_MODEL: z.string().optional().default("gpt-4o-mini"),
   VISION_MODEL: z.string().optional().default("gpt-4o-mini"),
+  VISION_PROVIDER: z.string().optional().default("openai"),
+  VISION_BASE_URL: z.string().optional(),
+  VISION_API_KEY: z.string().optional().default(""),
+  DEEPSEEK_API_KEY: z.string().optional().default(""),
+  GEMINI_API_KEY: z.string().optional().default(""),
+  CHAT_DAILY_LIMIT: z.coerce.number().int().min(1).max(1000).default(30),
   FIREBASE_SERVICE_ACCOUNT_JSON: z.string().optional(),
   GOOGLE_APPLICATION_CREDENTIALS: z.string().optional(),
 });

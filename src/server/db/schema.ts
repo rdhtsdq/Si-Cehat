@@ -6,6 +6,7 @@ import {
   doublePrecision,
   boolean,
   timestamp,
+  primaryKey,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 
@@ -294,6 +295,55 @@ export const chatMessages = pgTable("ChatMessage", {
   createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
 });
 
+export const communityPosts = pgTable("CommunityPost", {
+  id: text("id").primaryKey().$defaultFn(uuidDefault),
+  guardianId: text("guardianId")
+    .notNull()
+    .references(() => guardians.id, { onDelete: "cascade", onUpdate: "cascade" }),
+  title: text("title").notNull(),
+  content: text("content").notNull(),
+  status: text("status").notNull().default("PUBLISHED"), // PUBLISHED | HIDDEN
+  likeCount: integer("likeCount").notNull().default(0),
+  commentCount: integer("commentCount").notNull().default(0),
+  createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+  updatedAt: timestamp("updatedAt", { mode: "date" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+export const communityComments = pgTable("CommunityComment", {
+  id: text("id").primaryKey().$defaultFn(uuidDefault),
+  postId: text("postId")
+    .notNull()
+    .references(() => communityPosts.id, {
+      onDelete: "cascade",
+      onUpdate: "cascade",
+    }),
+  guardianId: text("guardianId")
+    .notNull()
+    .references(() => guardians.id, { onDelete: "cascade", onUpdate: "cascade" }),
+  content: text("content").notNull(),
+  status: text("status").notNull().default("PUBLISHED"), // PUBLISHED | HIDDEN
+  createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+});
+
+export const communityLikes = pgTable(
+  "CommunityLike",
+  {
+    postId: text("postId")
+      .notNull()
+      .references(() => communityPosts.id, {
+        onDelete: "cascade",
+        onUpdate: "cascade",
+      }),
+    guardianId: text("guardianId")
+      .notNull()
+      .references(() => guardians.id, { onDelete: "cascade", onUpdate: "cascade" }),
+    createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.postId, t.guardianId] })]
+);
+
 export const challenges = pgTable("Challenge", {
   id: text("id").primaryKey().$defaultFn(uuidDefault),
   title: text("title").notNull(),
@@ -335,6 +385,20 @@ export const botConfigs = pgTable("BotConfig", {
     .$defaultFn(() => new Date()),
 });
 
+export const visionConfigs = pgTable("VisionConfig", {
+  id: text("id").primaryKey().default("default"),
+  provider: text("provider").notNull().default("openai"), // openai | deepseek | google
+  model: text("model").notNull().default("gpt-4o-mini"),
+  baseUrl: text("baseUrl"),
+  apiKey: text("apiKey"),
+  systemPrompt: text("systemPrompt").notNull(),
+  temperature: doublePrecision("temperature").notNull().default(0.1),
+  maxTokens: integer("maxTokens").notNull().default(400),
+  updatedAt: timestamp("updatedAt", { mode: "date" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
 // Relations
 export const posyandusRelations = relations(posyandus, ({ many }) => ({
   guardians: many(guardians),
@@ -351,6 +415,8 @@ export const guardiansRelations = relations(guardians, ({ one, many }) => ({
   screenings: many(screeningRecords),
   consultations: many(consultations),
   notifications: many(notifications),
+  communityPosts: many(communityPosts),
+  communityComments: many(communityComments),
 }));
 
 export const childrenRelations = relations(children, ({ one, many }) => ({
@@ -455,6 +521,37 @@ export const chatMessagesRelations = relations(chatMessages, ({ one }) => ({
   session: one(chatSessions, {
     fields: [chatMessages.sessionId],
     references: [chatSessions.id],
+  }),
+}));
+
+export const communityPostsRelations = relations(communityPosts, ({ one, many }) => ({
+  guardian: one(guardians, {
+    fields: [communityPosts.guardianId],
+    references: [guardians.id],
+  }),
+  comments: many(communityComments),
+  likes: many(communityLikes),
+}));
+
+export const communityCommentsRelations = relations(communityComments, ({ one }) => ({
+  post: one(communityPosts, {
+    fields: [communityComments.postId],
+    references: [communityPosts.id],
+  }),
+  guardian: one(guardians, {
+    fields: [communityComments.guardianId],
+    references: [guardians.id],
+  }),
+}));
+
+export const communityLikesRelations = relations(communityLikes, ({ one }) => ({
+  post: one(communityPosts, {
+    fields: [communityLikes.postId],
+    references: [communityPosts.id],
+  }),
+  guardian: one(guardians, {
+    fields: [communityLikes.guardianId],
+    references: [guardians.id],
   }),
 }));
 
