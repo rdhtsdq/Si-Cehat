@@ -13,12 +13,13 @@ import { adminCommunityRoutes } from "./routes/admin-community.routes";
 import { communityRoutes } from "./routes/community.routes";
 import { gameRoutes } from "./routes/game.routes";
 import { nutritionRoutes } from "./routes/nutrition.routes";
+import { mediaRoutes } from "./routes/media.routes";
 
 export const apiApp = new Hono()
   .basePath("/api")
   // 1. Request logging for all API calls
   .use("*", appLogger())
-  // 2. Global API rate limit (120 req/min per IP, excludes /health)
+  // 2. Global API rate limit (120 req/min per IP, excludes /health & /media)
   .use("*", apiRateLimiter)
   // 3. Stricter rate limit on auth endpoints (15 req/min per IP)
   .use("/auth/*", authRateLimiter)
@@ -31,6 +32,7 @@ export const apiApp = new Hono()
       timestamp: new Date().toISOString(),
     });
   })
+  .route("/", mediaRoutes)
   .route("/auth", authRoutes)
   .route("/admin", adminRoutes)
   .route("/admin", adminCommunityRoutes)

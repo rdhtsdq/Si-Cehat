@@ -123,12 +123,16 @@ export function rateLimiter(options: RateLimiterOptions = {}): MiddlewareHandler
 /**
  * Pre-configured rate limiters for common endpoints:
  */
-// 1. General API: 120 requests per minute per IP (excludes /health)
+// 1. General API: 120 requests per minute per IP (excludes /health and /media streaming)
 export const apiRateLimiter = rateLimiter({
   windowMs: 60_000,
   max: 120,
   message: "Terlalu banyak permintaan ke API. Silakan coba lagi sebentar lagi.",
-  skip: (c) => c.req.path === "/api/health" || c.req.path === "/health",
+  skip: (c) =>
+    c.req.path === "/api/health" ||
+    c.req.path === "/health" ||
+    c.req.path.startsWith("/api/media/") ||
+    c.req.path.startsWith("/media/"),
 });
 
 // 2. Auth routes: 15 attempts per minute per IP (brute force protection)

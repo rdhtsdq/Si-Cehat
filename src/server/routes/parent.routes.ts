@@ -20,6 +20,11 @@ import {
 } from "../db/schema";
 import { getSession } from "../middleware/auth";
 import { createNotification } from "../services/notifications";
+import {
+  getRequestBaseUrl,
+  normalizeMediaUrlForStorage,
+  withResolvedEducationMedia,
+} from "../services/media-storage";
 
 export const parentRoutes = new Hono();
 
@@ -2674,6 +2679,7 @@ parentRoutes.get("/education/articles", async (c) => {
     ]);
 
     const total = Number(totalRow?.total ?? 0);
+    const baseUrl = getRequestBaseUrl(c.req);
 
     return c.json({
       meta: {
@@ -2682,7 +2688,7 @@ parentRoutes.get("/education/articles", async (c) => {
         total,
         totalPages: Math.ceil(total / limit),
       },
-      data: articles,
+      data: articles.map((a) => withResolvedEducationMedia(a, baseUrl)),
     });
   } catch (error) {
     console.error("Get education articles error:", error);
@@ -2718,6 +2724,7 @@ parentRoutes.post("/education/articles", async (c) => {
   }
 
   try {
+    const baseUrl = getRequestBaseUrl(c.req);
     const [article] = await drizzleDb
       .insert(educationArticles)
       .values({
@@ -2728,14 +2735,17 @@ parentRoutes.post("/education/articles", async (c) => {
         summary: parsed.data.summary,
         content: parsed.data.content,
         mediaType: parsed.data.mediaType ?? "none",
-        videoUrl: parsed.data.videoUrl ? parsed.data.videoUrl : null,
+        videoUrl: normalizeMediaUrlForStorage(parsed.data.videoUrl, baseUrl),
         audioUrl: parsed.data.audioUrl ? parsed.data.audioUrl : null,
         speakerOrSource: parsed.data.speakerOrSource ? parsed.data.speakerOrSource : "Kemenkes RI & IDAI",
-        imageUrl: parsed.data.imageUrl ? parsed.data.imageUrl : null,
+        imageUrl: normalizeMediaUrlForStorage(parsed.data.imageUrl, baseUrl),
       })
       .returning();
 
-    return c.json({ article }, 201);
+    return c.json(
+      { article: withResolvedEducationMedia(article, baseUrl) },
+      201
+    );
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : "";
     if (msg.includes("unique") || msg.includes("duplicate")) {
@@ -2753,6 +2763,7 @@ parentRoutes.get("/education/articles/:id", async (c) => {
   const id = c.req.param("id");
 
   try {
+    const baseUrl = getRequestBaseUrl(c.req);
     const [article] = await drizzleDb
       .select()
       .from(educationArticles)
@@ -2768,7 +2779,7 @@ parentRoutes.get("/education/articles/:id", async (c) => {
       );
     }
 
-    return c.json({ article });
+    return c.json({ article: withResolvedEducationMedia(article, baseUrl) });
   } catch (error) {
     console.error("Get article detail error:", error);
     return c.json(

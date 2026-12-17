@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
 import http from "node:http";
+import { Readable } from "node:stream";
 
 /**
  * Bridge plugin for Flutter WebView development.
@@ -94,8 +95,15 @@ function honoDevPlugin(): Plugin {
             }
           });
 
-          const arrayBuf = await webRes.arrayBuffer();
-          res.end(Buffer.from(arrayBuf));
+          if (req.method === "HEAD" || !webRes.body) {
+            res.end();
+          } else {
+            const nodeStream = Readable.fromWeb(webRes.body as any);
+            nodeStream.on("error", () => {
+              if (!res.writableEnded) res.end();
+            });
+            nodeStream.pipe(res);
+          }
         } catch (err) {
           console.error("[hono-dev-middleware] Error handling API request:", err);
           res.statusCode = 500;

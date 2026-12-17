@@ -663,13 +663,21 @@ const { meta, data } = await response.json();
 ---
 
 ### 3.21. GET `/api/education/articles/[id]` - Detail Materi Edukasi
-Mengambil isi lengkap teks artikel ilmiah populer atau tautan video tutorial edukasi.
+Mengambil isi lengkap teks artikel ilmiah populer atau tautan video tutorial edukasi. Field `videoUrl` dan `imageUrl` untuk media yang diunggah ke server otomatis di-resolve menjadi URL absolut siap akses (misal `https://<host>/api/media/education/videos/<file>` dan `https://<host>/api/media/education/thumbnails/<file>`).
 
 #### Implementasi: JavaScript (fetch)
 ```javascript
 const response = await fetch("/api/education/articles/apa-itu-diabetes-pada-anak");
 const { article } = await response.json();
 ```
+
+---
+
+### 3.22. GET `/api/media/education/[folder]/[filename]` - Streaming Video & Thumbnail Pustaka Edukasi (Publik)
+Menyajikan file video dan thumbnail hasil unggahan admin secara publik melalui URL agar dapat langsung diputar atau ditampilkan di aplikasi web maupun mobile (Flutter). Mendukung header `Range: bytes=...` (`206 Partial Content`) untuk *seeking* dan *streaming* video yang lancar, serta `HEAD` request.
+
+- `folder`: `"videos"` atau `"thumbnails"`.
+- `filename`: Nama file unik yang dikembalikan oleh endpoint upload admin.
 
 ---
 
@@ -857,4 +865,27 @@ const response = await fetch("/api/admin/bot-config/test", {
 });
 const testResult = await response.json();
 console.log("Latensi:", testResult.latencyMs, "ms");
+```
+
+---
+
+### 4.8. POST `/api/admin/education/upload` - Upload Video & Thumbnail Pustaka Edukasi
+Mengunggah file video (MP4/WebM/MOV/OGV, maks 100 MB) atau thumbnail (JPG/PNG/WebP/GIF, maks 5 MB) langsung ke server menggunakan `multipart/form-data`. Menghasilkan URL publik siap akses pada `/api/media/education/...` untuk disimpan ke `videoUrl` atau `imageUrl` materi edukasi.
+
+#### Request Body (`multipart/form-data`)
+- **Mode Single File**: `file` (File) + `type` (`"video"` | `"thumbnail"`, opsional — otomatis dideteksi dari MIME/ekstensi).
+- **Mode Multi Field**: `video` (File, opsional) dan/atau `thumbnail` (File, opsional) dalam satu request.
+
+#### Implementasi: JavaScript (fetch)
+```javascript
+const formData = new FormData();
+formData.append("file", videoFile);
+formData.append("type", "video");
+
+const response = await fetch("/api/admin/education/upload", {
+  method: "POST",
+  body: formData,
+});
+const { url, path, filename, mimeType, size } = await response.json();
+// url => "https://<host>/api/media/education/videos/<filename>.mp4"
 ```

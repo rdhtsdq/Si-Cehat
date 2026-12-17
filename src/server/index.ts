@@ -15,9 +15,13 @@ app.use("/*", serveStatic({ root: "./dist" }));
 // SPA fallback to index.html for client-side routes
 app.get("*", serveStatic({ path: "./dist/index.html" }));
 
+const maxRequestBodySize =
+  Math.max(128, env.MAX_VIDEO_UPLOAD_MB + 16) * 1024 * 1024;
+
 console.log(`[Si-Cehat] Hono + Bun server listening on http://localhost:${env.PORT}`);
 
 export default {
   port: env.PORT,
+  maxRequestBodySize,
   fetch: app.fetch,
 };

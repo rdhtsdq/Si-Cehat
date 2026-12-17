@@ -54,6 +54,10 @@ const serverEnvSchema = z.object({
   DEEPSEEK_API_KEY: z.string().optional().default(""),
   GEMINI_API_KEY: z.string().optional().default(""),
   CHAT_DAILY_LIMIT: z.coerce.number().int().min(1).max(1000).default(30),
+  UPLOAD_DIR: z.string().optional().default("uploads"),
+  PUBLIC_BASE_URL: z.string().optional().default(""),
+  MAX_VIDEO_UPLOAD_MB: z.coerce.number().int().min(1).max(500).default(100),
+  MAX_THUMBNAIL_UPLOAD_MB: z.coerce.number().int().min(1).max(25).default(5),
   FIREBASE_SERVICE_ACCOUNT_JSON: z.string().optional(),
   GOOGLE_APPLICATION_CREDENTIALS: z.string().optional(),
 });

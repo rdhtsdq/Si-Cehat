@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { and, asc, avg, count, desc, eq, ilike, inArray, or, sql, sum } from "drizzle-orm";
+import { and, asc, avg, count, desc, eq, ilike, inArray, ne, or, sql, sum } from "drizzle-orm";
 import crypto from "node:crypto";
 import { drizzleDb } from "../db";
 import {
@@ -44,6 +44,17 @@ import {
   buildChatRequestBody,
   extractChatContent,
 } from "../services/chat-request";
+import {
+  MediaUploadError,
+  deleteEducationMediaFile,
+  getRequestBaseUrl,
+  inferMediaKind,
+  normalizeMediaUrlForStorage,
+  parseEducationMediaPath,
+  resolveMediaUrl,
+  saveEducationMediaFile,
+  withResolvedEducationMedia,
+} from "../services/media-storage";
 
 export const adminRoutes = new Hono();
 
@@ -1623,17 +1634,169 @@ const articleSchema = z.object({
 
 const updateArticleSchema = articleSchema.partial();
 
+async function cleanupUnreferencedEducationMedia(
+  paths: Array<string | null | undefined>,
+  excludeArticleId?: string
+): Promise<void> {
+  const uniqueLocalPaths = Array.from(
+    new Set(
+      paths.filter(
+        (p): p is string => Boolean(p && parseEducationMediaPath(p))
+      )
+    )
+  );
+
+  for (const mediaPath of uniqueLocalPaths) {
+    try {
+      const refCondition = or(
+        eq(educationArticles.videoUrl, mediaPath),
+        eq(educationArticles.imageUrl, mediaPath)
+      );
+      const whereExpr = excludeArticleId
+        ? and(refCondition, ne(educationArticles.id, excludeArticleId))
+        : refCondition;
+
+      const [refCount] = await drizzleDb
+        .select({ total: count() })
+        .from(educationArticles)
+        .where(whereExpr);
+
+      if (Number(refCount?.total ?? 0) === 0) {
+        await deleteEducationMediaFile(mediaPath);
+      }
+    } catch (err) {
+      console.warn("Cleanup education media warning:", err);
+    }
+  }
+}
+
+adminRoutes.post("/education/upload", async (c) => {
+  const authCheck = await verifyAdmin(c);
+  if (!authCheck.authorized) return authCheck.response;
+
+  const formData = await c.req.formData().catch(() => null);
+  if (!formData) {
+    return c.json(
+      { error: { message: "Format upload harus multipart/form-data." } },
+      400
+    );
+  }
+
+  const baseUrl = getRequestBaseUrl(c.req);
+  const savedPathsToRollback: string[] = [];
+
+  try {
+    const singleFile = formData.get("file");
+    const explicitType = formData.get("type");
+    const videoFile = formData.get("video");
+    const thumbnailFile = formData.get("thumbnail");
+
+    if (singleFile instanceof File) {
+      const kind = inferMediaKind(
+        typeof explicitType === "string" ? explicitType.trim().toLowerCase() : undefined,
+        singleFile
+      );
+      if (!kind) {
+        return c.json(
+          {
+            error: {
+              message:
+                "Jenis media tidak dikenali. Gunakan type='video' atau 'thumbnail' dengan format yang didukung.",
+            },
+          },
+          400
+        );
+      }
+
+      const saved = await saveEducationMediaFile(singleFile, kind);
+      const url = resolveMediaUrl(saved.path, baseUrl)!;
+      return c.json(
+        {
+          success: true,
+          type: saved.kind,
+          filename: saved.filename,
+          mimeType: saved.mimeType,
+          size: saved.size,
+          path: saved.path,
+          url,
+        },
+        201
+      );
+    }
+
+    const hasVideo = videoFile instanceof File && videoFile.size > 0;
+    const hasThumbnail = thumbnailFile instanceof File && thumbnailFile.size > 0;
+
+    if (!hasVideo && !hasThumbnail) {
+      return c.json(
+        {
+          error: {
+            message:
+              "Pilih file video atau thumbnail terlebih dahulu (field: 'file', 'video', atau 'thumbnail').",
+          },
+        },
+        400
+      );
+    }
+
+    let savedVideo:
+      | (Awaited<ReturnType<typeof saveEducationMediaFile>> & { url: string })
+      | undefined;
+    let savedThumbnail:
+      | (Awaited<ReturnType<typeof saveEducationMediaFile>> & { url: string })
+      | undefined;
+
+    if (hasVideo) {
+      const saved = await saveEducationMediaFile(videoFile as File, "video");
+      savedPathsToRollback.push(saved.path);
+      savedVideo = { ...saved, url: resolveMediaUrl(saved.path, baseUrl)! };
+    }
+
+    if (hasThumbnail) {
+      const saved = await saveEducationMediaFile(thumbnailFile as File, "thumbnail");
+      savedPathsToRollback.push(saved.path);
+      savedThumbnail = { ...saved, url: resolveMediaUrl(saved.path, baseUrl)! };
+    }
+
+    return c.json(
+      {
+        success: true,
+        video: savedVideo ?? null,
+        thumbnail: savedThumbnail ?? null,
+        videoUrl: savedVideo?.url ?? null,
+        thumbnailUrl: savedThumbnail?.url ?? null,
+      },
+      201
+    );
+  } catch (error) {
+    for (const p of savedPathsToRollback) {
+      await deleteEducationMediaFile(p);
+    }
+    if (error instanceof MediaUploadError) {
+      return c.json({ error: { message: error.message } }, error.status);
+    }
+    console.error("Admin upload education media error:", error);
+    return c.json(
+      { error: { message: "Gagal mengunggah file media edukasi." } },
+      500
+    );
+  }
+});
+
 adminRoutes.get("/education", async (c) => {
   const authCheck = await verifyAdmin(c);
   if (!authCheck.authorized) return authCheck.response;
 
   try {
+    const baseUrl = getRequestBaseUrl(c.req);
     const articles = await drizzleDb
       .select()
       .from(educationArticles)
       .orderBy(desc(educationArticles.publishedAt));
 
-    return c.json({ articles });
+    return c.json({
+      articles: articles.map((a) => withResolvedEducationMedia(a, baseUrl)),
+    });
   } catch (error) {
     console.error("Admin get education articles error:", error);
     return c.json({ error: { message: "Gagal memuat materi edukasi." } }, 500);
@@ -1660,6 +1823,7 @@ adminRoutes.post("/education", async (c) => {
   }
 
   try {
+    const baseUrl = getRequestBaseUrl(c.req);
     const [article] = await drizzleDb
       .insert(educationArticles)
       .values({
@@ -1670,14 +1834,17 @@ adminRoutes.post("/education", async (c) => {
         summary: parsed.data.summary,
         content: parsed.data.content,
         mediaType: parsed.data.mediaType ?? "none",
-        videoUrl: parsed.data.videoUrl ? parsed.data.videoUrl : null,
+        videoUrl: normalizeMediaUrlForStorage(parsed.data.videoUrl, baseUrl),
         audioUrl: parsed.data.audioUrl ? parsed.data.audioUrl : null,
         speakerOrSource: parsed.data.speakerOrSource ? parsed.data.speakerOrSource : "Kemenkes RI & IDAI",
-        imageUrl: parsed.data.imageUrl ? parsed.data.imageUrl : null,
+        imageUrl: normalizeMediaUrlForStorage(parsed.data.imageUrl, baseUrl),
       })
       .returning();
 
-    return c.json({ article }, 201);
+    return c.json(
+      { article: withResolvedEducationMedia(article, baseUrl) },
+      201
+    );
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : "";
     if (msg.includes("unique") || msg.includes("duplicate")) {
@@ -1712,6 +1879,21 @@ adminRoutes.put("/education/:id", async (c) => {
   }
 
   try {
+    const baseUrl = getRequestBaseUrl(c.req);
+    const [existing] = await drizzleDb
+      .select({
+        id: educationArticles.id,
+        videoUrl: educationArticles.videoUrl,
+        imageUrl: educationArticles.imageUrl,
+      })
+      .from(educationArticles)
+      .where(eq(educationArticles.id, id))
+      .limit(1);
+
+    if (!existing) {
+      return c.json({ error: { message: "Artikel edukasi tidak ditemukan." } }, 404);
+    }
+
     const updateData: Record<string, unknown> = {};
     if (parsed.data.title) updateData.title = parsed.data.title;
     if (parsed.data.slug)
@@ -1723,14 +1905,25 @@ adminRoutes.put("/education/:id", async (c) => {
     if (parsed.data.content) updateData.content = parsed.data.content;
     if (parsed.data.mediaType !== undefined)
       updateData.mediaType = parsed.data.mediaType;
-    if (parsed.data.videoUrl !== undefined)
-      updateData.videoUrl = parsed.data.videoUrl ? parsed.data.videoUrl : null;
+
+    const normalizedVideoUrl =
+      parsed.data.videoUrl !== undefined
+        ? normalizeMediaUrlForStorage(parsed.data.videoUrl, baseUrl)
+        : undefined;
+    if (normalizedVideoUrl !== undefined)
+      updateData.videoUrl = normalizedVideoUrl;
+
     if (parsed.data.audioUrl !== undefined)
       updateData.audioUrl = parsed.data.audioUrl ? parsed.data.audioUrl : null;
     if (parsed.data.speakerOrSource !== undefined)
       updateData.speakerOrSource = parsed.data.speakerOrSource ? parsed.data.speakerOrSource : "Kemenkes RI & IDAI";
-    if (parsed.data.imageUrl !== undefined)
-      updateData.imageUrl = parsed.data.imageUrl ? parsed.data.imageUrl : null;
+
+    const normalizedImageUrl =
+      parsed.data.imageUrl !== undefined
+        ? normalizeMediaUrlForStorage(parsed.data.imageUrl, baseUrl)
+        : undefined;
+    if (normalizedImageUrl !== undefined)
+      updateData.imageUrl = normalizedImageUrl;
 
     const [article] = await drizzleDb
       .update(educationArticles)
@@ -1738,7 +1931,26 @@ adminRoutes.put("/education/:id", async (c) => {
       .where(eq(educationArticles.id, id))
       .returning();
 
-    return c.json({ article });
+    const replacedPaths: Array<string | null | undefined> = [];
+    if (
+      normalizedVideoUrl !== undefined &&
+      existing.videoUrl &&
+      existing.videoUrl !== normalizedVideoUrl
+    ) {
+      replacedPaths.push(existing.videoUrl);
+    }
+    if (
+      normalizedImageUrl !== undefined &&
+      existing.imageUrl &&
+      existing.imageUrl !== normalizedImageUrl
+    ) {
+      replacedPaths.push(existing.imageUrl);
+    }
+    if (replacedPaths.length > 0) {
+      await cleanupUnreferencedEducationMedia(replacedPaths, id);
+    }
+
+    return c.json({ article: withResolvedEducationMedia(article, baseUrl) });
   } catch (error) {
     console.error("Admin update article error:", error);
     return c.json(
@@ -1755,9 +1967,22 @@ adminRoutes.delete("/education/:id", async (c) => {
   const id = c.req.param("id");
 
   try {
-    await drizzleDb
+    const [deleted] = await drizzleDb
       .delete(educationArticles)
-      .where(eq(educationArticles.id, id));
+      .where(eq(educationArticles.id, id))
+      .returning({
+        id: educationArticles.id,
+        videoUrl: educationArticles.videoUrl,
+        imageUrl: educationArticles.imageUrl,
+      });
+
+    if (deleted) {
+      await cleanupUnreferencedEducationMedia([
+        deleted.videoUrl,
+        deleted.imageUrl,
+      ]);
+    }
+
     return c.json({ success: true, message: "Artikel berhasil dihapus." });
   } catch (error) {
     console.error("Admin delete article error:", error);

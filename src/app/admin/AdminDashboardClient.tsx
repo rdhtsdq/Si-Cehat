@@ -382,6 +382,13 @@ export default function AdminDashboardClient({
     speakerOrSource: "Kemenkes RI & IDAI",
     imageUrl: "",
   });
+  const [videoUploading, setVideoUploading] = useState(false);
+  const [videoUploadProgress, setVideoUploadProgress] = useState(0);
+  const [videoUploadError, setVideoUploadError] = useState<string | null>(null);
+  const [thumbnailUploading, setThumbnailUploading] = useState(false);
+  const [thumbnailUploadProgress, setThumbnailUploadProgress] = useState(0);
+  const [thumbnailUploadError, setThumbnailUploadError] = useState<string | null>(null);
+  const [copiedMediaUrl, setCopiedMediaUrl] = useState<"video" | "thumbnail" | null>(null);
 
   // Consultations State
   const [consultations, setConsultations] = useState<ConsultationItem[]>([]);
@@ -927,9 +934,129 @@ export default function AdminDashboardClient({
   }
 
   // Article Handlers
+  function resetArticleUploadState() {
+    setVideoUploading(false);
+    setVideoUploadProgress(0);
+    setVideoUploadError(null);
+    setThumbnailUploading(false);
+    setThumbnailUploadProgress(0);
+    setThumbnailUploadError(null);
+    setCopiedMediaUrl(null);
+  }
+
+  function uploadEducationMedia(
+    file: File,
+    type: "video" | "thumbnail",
+    onProgress: (percent: number) => void
+  ): Promise<{ url: string; path: string; filename: string; mimeType: string; size: number }> {
+    return new Promise((resolve, reject) => {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("type", type);
+
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/admin/education/upload");
+      xhr.withCredentials = true;
+
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable && event.total > 0) {
+          onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+        }
+      };
+
+      xhr.onload = () => {
+        try {
+          const data = JSON.parse(xhr.responseText || "{}");
+          if (xhr.status >= 200 && xhr.status < 300 && data.url) {
+            onProgress(100);
+            resolve(data);
+          } else {
+            reject(
+              new Error(
+                data?.error?.message ||
+                  `Gagal mengunggah ${type === "video" ? "video" : "thumbnail"} (HTTP ${xhr.status}).`
+              )
+            );
+          }
+        } catch {
+          reject(new Error(`Respon server tidak valid (HTTP ${xhr.status}).`));
+        }
+      };
+
+      xhr.onerror = () => {
+        reject(new Error("Koneksi terputus saat mengunggah file ke server."));
+      };
+
+      xhr.send(formData);
+    });
+  }
+
+  async function handleEducationVideoFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setVideoUploadError(null);
+    setVideoUploading(true);
+    setVideoUploadProgress(0);
+
+    try {
+      const uploaded = await uploadEducationMedia(file, "video", setVideoUploadProgress);
+      setArticleForm((prev) => ({
+        ...prev,
+        mediaType: "direct_video",
+        videoUrl: uploaded.url,
+      }));
+    } catch (err) {
+      setVideoUploadError(
+        err instanceof Error ? err.message : "Gagal mengunggah video ke server."
+      );
+    } finally {
+      setVideoUploading(false);
+    }
+  }
+
+  async function handleEducationThumbnailFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setThumbnailUploadError(null);
+    setThumbnailUploading(true);
+    setThumbnailUploadProgress(0);
+
+    try {
+      const uploaded = await uploadEducationMedia(file, "thumbnail", setThumbnailUploadProgress);
+      setArticleForm((prev) => ({
+        ...prev,
+        imageUrl: uploaded.url,
+      }));
+    } catch (err) {
+      setThumbnailUploadError(
+        err instanceof Error ? err.message : "Gagal mengunggah thumbnail ke server."
+      );
+    } finally {
+      setThumbnailUploading(false);
+    }
+  }
+
+  async function copyMediaUrlToClipboard(value: string, kind: "video" | "thumbnail") {
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedMediaUrl(kind);
+      setTimeout(() => {
+        setCopiedMediaUrl((prev) => (prev === kind ? null : prev));
+      }, 2000);
+    } catch {
+      // Clipboard API unavailable
+    }
+  }
+
   async function handleSaveArticle(e: React.FormEvent) {
     e.preventDefault();
     if (!articleForm.title.trim()) return;
+    if (videoUploading || thumbnailUploading) return;
 
     const autoSlug = articleForm.slug.trim()
       ? articleForm.slug.trim().toLowerCase().replace(/\s+/g, "-")
@@ -943,10 +1070,10 @@ export default function AdminDashboardClient({
       summary: articleForm.summary,
       content: articleForm.content,
       mediaType: articleForm.mediaType,
-      videoUrl: articleForm.videoUrl.trim() || undefined,
-      audioUrl: articleForm.audioUrl.trim() || undefined,
+      videoUrl: articleForm.videoUrl.trim(),
+      audioUrl: articleForm.audioUrl.trim(),
       speakerOrSource: articleForm.speakerOrSource.trim() || undefined,
-      imageUrl: articleForm.imageUrl.trim() || undefined,
+      imageUrl: articleForm.imageUrl.trim(),
     };
 
     const url = editingArticleId ? `/api/admin/education/${editingArticleId}` : "/api/admin/education";
@@ -961,6 +1088,7 @@ export default function AdminDashboardClient({
     if (res.ok) {
       setShowArticleModal(false);
       setEditingArticleId(null);
+      resetArticleUploadState();
       fetchArticles();
       fetchMetrics();
     } else {
@@ -980,6 +1108,7 @@ export default function AdminDashboardClient({
 
   function openEditArticle(a: ArticleItem) {
     setEditingArticleId(a.id);
+    resetArticleUploadState();
     const resolvedMediaType = a.mediaType && a.mediaType !== "none"
       ? a.mediaType
       : a.category === "video"
@@ -2332,6 +2461,7 @@ export default function AdminDashboardClient({
                 <button
                   onClick={() => {
                     setEditingArticleId(null);
+                    resetArticleUploadState();
                     setArticleForm({
                       title: "",
                       slug: "",
@@ -2370,14 +2500,26 @@ export default function AdminDashboardClient({
                   {filteredArticles.map((a) => (
                     <tr key={a.id} className="hover:bg-[#f8fafc]">
                       <td className="py-3 px-4 max-w-xs">
-                        <p className="font-bold text-sm text-[#0F172A]">{a.title}</p>
-                        <div className="flex items-center gap-2 mt-0.5">
-                          <span className="font-mono text-[11px] text-[#64748B]">/{a.slug}</span>
-                          {a.speakerOrSource && (
-                            <span className="text-[10px] text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded font-medium">
-                              {a.speakerOrSource}
-                            </span>
+                        <div className="flex items-start gap-2.5">
+                          {a.imageUrl && (
+                            <img
+                              src={a.imageUrl}
+                              alt={a.title}
+                              className="h-10 w-14 shrink-0 rounded-md border border-[#E2E8F0] object-cover bg-slate-100"
+                              loading="lazy"
+                            />
                           )}
+                          <div className="min-w-0">
+                            <p className="font-bold text-sm text-[#0F172A]">{a.title}</p>
+                            <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                              <span className="font-mono text-[11px] text-[#64748B]">/{a.slug}</span>
+                              {a.speakerOrSource && (
+                                <span className="text-[10px] text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded font-medium">
+                                  {a.speakerOrSource}
+                                </span>
+                              )}
+                            </div>
+                          </div>
                         </div>
                       </td>
                       <td className="py-3 px-4">
@@ -2397,7 +2539,11 @@ export default function AdminDashboardClient({
                           </span>
                           {a.videoUrl && (
                             <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200">
-                              {a.videoUrl.includes("youtu") ? "YouTube" : "Video MP4"}
+                              {a.videoUrl.includes("youtu")
+                                ? "YouTube"
+                                : a.videoUrl.includes("/api/media/education/")
+                                ? "Video Server"
+                                : "Video MP4"}
                             </span>
                           )}
                           {a.audioUrl && (
@@ -3133,7 +3279,10 @@ export default function AdminDashboardClient({
               </h3>
               <button
                 type="button"
-                onClick={() => setShowArticleModal(false)}
+                onClick={() => {
+                  setShowArticleModal(false);
+                  resetArticleUploadState();
+                }}
                 className="rounded-xl p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition"
               >
                 <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -3162,7 +3311,7 @@ export default function AdminDashboardClient({
                     onChange={(e) => {
                       const newCat = e.target.value as "artikel" | "makanan" | "video" | "podcast";
                       let newMediaType: "none" | "youtube" | "direct_video" | "direct_audio" | "spotify" = "none";
-                      if (newCat === "video") newMediaType = "youtube";
+                      if (newCat === "video") newMediaType = "direct_video";
                       if (newCat === "podcast") newMediaType = "direct_audio";
                       setArticleForm({
                         ...articleForm,
@@ -3218,11 +3367,20 @@ export default function AdminDashboardClient({
               {/* MEDIA EMBED SECTION: VIDEO */}
               {articleForm.category === "video" && (
                 <div className="rounded-xl border border-purple-200 bg-purple-50/50 p-3.5 space-y-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold text-purple-900 flex items-center gap-1.5">
                       Konfigurasi Media Video
                     </span>
-                    <div className="flex gap-2">
+                    <div className="flex gap-3">
+                      <label className="text-[11px] font-semibold text-purple-800 flex items-center gap-1 cursor-pointer">
+                        <input
+                          type="radio"
+                          name="videoMediaType"
+                          checked={articleForm.mediaType === "direct_video"}
+                          onChange={() => setArticleForm({ ...articleForm, mediaType: "direct_video" })}
+                        />
+                        Upload Video / Direct MP4
+                      </label>
                       <label className="text-[11px] font-semibold text-purple-800 flex items-center gap-1 cursor-pointer">
                         <input
                           type="radio"
@@ -3232,31 +3390,93 @@ export default function AdminDashboardClient({
                         />
                         YouTube Embed
                       </label>
-                      <label className="text-[11px] font-semibold text-purple-800 flex items-center gap-1 cursor-pointer">
-                        <input
-                          type="radio"
-                          name="videoMediaType"
-                          checked={articleForm.mediaType === "direct_video"}
-                          onChange={() => setArticleForm({ ...articleForm, mediaType: "direct_video" })}
-                        />
-                        File Direct MP4
-                      </label>
                     </div>
                   </div>
 
+                  {articleForm.mediaType === "direct_video" && (
+                    <div className="rounded-lg border border-dashed border-purple-300 bg-white p-3 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-bold text-purple-900">Upload Video Langsung ke Server</p>
+                          <p className="text-[11px] text-slate-500">
+                            Format MP4, WebM, MOV, atau OGV (maks. 100 MB). URL otomatis dibuat & siap diakses aplikasi.
+                          </p>
+                        </div>
+                        <label
+                          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-white shadow-sm transition ${
+                            videoUploading
+                              ? "bg-purple-400 cursor-not-allowed"
+                              : "bg-purple-700 hover:bg-purple-800 cursor-pointer"
+                          }`}
+                        >
+                          <span>{videoUploading ? `Mengunggah ${videoUploadProgress}%...` : "Pilih File Video"}</span>
+                          <input
+                            type="file"
+                            accept="video/mp4,video/webm,video/quicktime,video/ogg,.mp4,.webm,.mov,.ogv"
+                            disabled={videoUploading}
+                            onChange={handleEducationVideoFileSelect}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
+
+                      {videoUploading && (
+                        <div className="space-y-1">
+                          <div className="h-2 w-full overflow-hidden rounded-full bg-purple-100">
+                            <div
+                              className="h-full bg-purple-600 transition-all duration-150"
+                              style={{ width: `${videoUploadProgress}%` }}
+                            />
+                          </div>
+                          <p className="text-[11px] font-medium text-purple-800">
+                            Mengunggah video ke server... {videoUploadProgress}%
+                          </p>
+                        </div>
+                      )}
+
+                      {videoUploadError && (
+                        <p className="text-[11px] font-semibold text-red-600 bg-red-50 border border-red-200 rounded px-2.5 py-1.5">
+                          {videoUploadError}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
                   <div>
-                    <label className="block text-xs font-medium text-slate-700">
-                      {articleForm.mediaType === "youtube" ? "URL YouTube (Video ID otomatis diekstrak)" : "Direct URL Video (.mp4 / .webm)"}
-                    </label>
+                    <div className="flex items-center justify-between">
+                      <label className="block text-xs font-medium text-slate-700">
+                        {articleForm.mediaType === "youtube"
+                          ? "URL YouTube (Video ID otomatis diekstrak)"
+                          : "URL Video (Otomatis terisi setelah upload atau tempel URL direct)"}
+                      </label>
+                      {articleForm.videoUrl && (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => copyMediaUrlToClipboard(articleForm.videoUrl, "video")}
+                            className="text-[11px] font-semibold text-purple-700 hover:underline"
+                          >
+                            {copiedMediaUrl === "video" ? "URL Tersalin!" : "Salin URL"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setArticleForm({ ...articleForm, videoUrl: "" })}
+                            className="text-[11px] font-semibold text-red-600 hover:underline"
+                          >
+                            Hapus
+                          </button>
+                        </div>
+                      )}
+                    </div>
                     <input
-                      type="url"
+                      type="text"
                       value={articleForm.videoUrl}
                       onChange={(e) => setArticleForm({ ...articleForm, videoUrl: e.target.value })}
-                      className="mt-1 w-full rounded border border-[#CBD5E1] bg-white p-2 text-xs"
+                      className="mt-1 w-full rounded border border-[#CBD5E1] bg-white p-2 text-xs font-mono"
                       placeholder={
                         articleForm.mediaType === "youtube"
                           ? "https://www.youtube.com/watch?v=kXYiU_JCYtU atau https://youtu.be/..."
-                          : "https://domain.com/videos/edukasi_anak.mp4"
+                          : "https://server-anda/api/media/education/videos/..."
                       }
                     />
                   </div>
@@ -3277,7 +3497,20 @@ export default function AdminDashboardClient({
                         </div>
                       ) : (
                         <div className="aspect-video w-full overflow-hidden rounded-xl border border-purple-300 bg-black shadow-sm flex items-center justify-center">
-                          <video controls className="w-full h-full" src={articleForm.videoUrl}>
+                          <video
+                            controls
+                            preload="metadata"
+                            poster={articleForm.imageUrl || undefined}
+                            className="w-full h-full"
+                            src={articleForm.videoUrl}
+                            onLoadedMetadata={(ev) => {
+                              const secs = ev.currentTarget.duration;
+                              if (Number.isFinite(secs) && secs > 0) {
+                                const mins = Math.max(1, Math.round(secs / 60));
+                                setArticleForm((prev) => ({ ...prev, readTimeMinutes: mins }));
+                              }
+                            }}
+                          >
                             Browser tidak mendukung tag video HTML5.
                           </video>
                         </div>
@@ -3385,30 +3618,122 @@ export default function AdminDashboardClient({
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-[#0F172A]">URL Gambar Poster / Banner (Opsional)</label>
-                <input
-                  type="url"
-                  value={articleForm.imageUrl}
-                  onChange={(e) => setArticleForm({ ...articleForm, imageUrl: e.target.value })}
-                  className="mt-1 w-full rounded border border-[#CBD5E1] p-2 text-xs"
-                  placeholder="https://images.unsplash.com/..."
-                />
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <label className="block text-xs font-bold text-[#047857]">
+                      Thumbnail / Poster Materi (Upload ke Server atau URL)
+                    </label>
+                    <p className="text-[11px] text-slate-500">
+                      Format JPG, PNG, WebP, atau GIF (maks. 5 MB). URL otomatis di-serve untuk aplikasi.
+                    </p>
+                  </div>
+                  <label
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-white shadow-sm transition ${
+                      thumbnailUploading
+                        ? "bg-emerald-400 cursor-not-allowed"
+                        : "bg-[#047857] hover:bg-[#059669] cursor-pointer"
+                    }`}
+                  >
+                    <span>
+                      {thumbnailUploading
+                        ? `Mengunggah ${thumbnailUploadProgress}%...`
+                        : "Upload Thumbnail"}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif"
+                      disabled={thumbnailUploading}
+                      onChange={handleEducationThumbnailFileSelect}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                {thumbnailUploading && (
+                  <div className="space-y-1">
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-emerald-100">
+                      <div
+                        className="h-full bg-[#047857] transition-all duration-150"
+                        style={{ width: `${thumbnailUploadProgress}%` }}
+                      />
+                    </div>
+                    <p className="text-[11px] font-medium text-emerald-800">
+                      Mengunggah thumbnail ke server... {thumbnailUploadProgress}%
+                    </p>
+                  </div>
+                )}
+
+                {thumbnailUploadError && (
+                  <p className="text-[11px] font-semibold text-red-600 bg-red-50 border border-red-200 rounded px-2.5 py-1.5">
+                    {thumbnailUploadError}
+                  </p>
+                )}
+
+                <div>
+                  <div className="flex items-center justify-between">
+                    <label className="block text-[11px] font-medium text-slate-700">
+                      URL Gambar Thumbnail / Poster (Opsional)
+                    </label>
+                    {articleForm.imageUrl && (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => copyMediaUrlToClipboard(articleForm.imageUrl, "thumbnail")}
+                          className="text-[11px] font-semibold text-emerald-700 hover:underline"
+                        >
+                          {copiedMediaUrl === "thumbnail" ? "URL Tersalin!" : "Salin URL"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setArticleForm({ ...articleForm, imageUrl: "" })}
+                          className="text-[11px] font-semibold text-red-600 hover:underline"
+                        >
+                          Hapus
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    value={articleForm.imageUrl}
+                    onChange={(e) => setArticleForm({ ...articleForm, imageUrl: e.target.value })}
+                    className="mt-1 w-full rounded border border-[#CBD5E1] bg-white p-2 text-xs font-mono"
+                    placeholder="https://server-anda/api/media/education/thumbnails/... atau URL eksternal"
+                  />
+                </div>
+
+                {articleForm.imageUrl && (
+                  <div className="pt-1">
+                    <p className="text-[11px] font-bold text-emerald-900 mb-1.5">Pratinjau Thumbnail:</p>
+                    <div className="overflow-hidden rounded-xl border border-emerald-200 bg-white max-w-xs shadow-sm">
+                      <img
+                        src={articleForm.imageUrl}
+                        alt="Pratinjau thumbnail materi"
+                        className="aspect-video w-full object-cover"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="flex justify-end gap-2 border-t border-[#F1F5F9] pt-3">
                 <button
                   type="button"
-                  onClick={() => setShowArticleModal(false)}
+                  onClick={() => {
+                    setShowArticleModal(false);
+                    resetArticleUploadState();
+                  }}
                   className="rounded border border-[#CBD5E1] px-4 py-2 text-xs font-bold text-[#64748B]"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="rounded bg-[#047857] px-5 py-2 text-xs font-bold text-white hover:bg-[#059669]"
+                  disabled={videoUploading || thumbnailUploading}
+                  className="rounded bg-[#047857] px-5 py-2 text-xs font-bold text-white hover:bg-[#059669] disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  Simpan Materi
+                  {videoUploading || thumbnailUploading ? "Menunggu Upload Selesai..." : "Simpan Materi"}
                 </button>
               </div>
             </form>
