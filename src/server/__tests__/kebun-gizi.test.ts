@@ -208,7 +208,7 @@ describe("Kebun Gizi Pixel static assets & nutrition data", () => {
 
   it("enforces economy invariants for selling, buying, batch recipe shopping, and atomic cooking consumption", () => {
     const kg = loadKebunGiziModules(["nutritionData.js", "recipesData.js"]) as any;
-    const state = {
+    const state: { coins: number; inventory: Record<string, number> } = {
       coins: 30,
       inventory: { bayam: 2, jagung: 1, wortel: 1 },
     };
@@ -493,5 +493,44 @@ describe("Kebun Gizi Pixel static assets & nutrition data", () => {
       expect(typeof kg.audio[method]).toBe("function");
       expect(() => kg.audio[method]()).not.toThrow();
     }
+  });
+
+  it("wires mobile-first 3-tab shell in index.html & style.css with exact script load order and touch-action none", () => {
+    const html = readFileSync(join(process.cwd(), "public/kebun-gizi/index.html"), "utf8");
+    const css = readFileSync(join(process.cwd(), "public/kebun-gizi/style.css"), "utf8");
+
+    expect(html.includes('type="module"')).toBe(false);
+    for (const id of [
+      'id="coin-balance"',
+      'id="view-kebun"',
+      'id="view-pasar"',
+      'id="view-dapur"',
+      'id="tab-kebun"',
+      'id="tab-pasar"',
+      'id="tab-dapur"',
+      'id="modal-recipe-prep"',
+    ]) {
+      expect(html.includes(id)).toBe(true);
+    }
+
+    const orderedScripts = [
+      "./nutritionData.js",
+      "./recipesData.js",
+      "./artEngine.js",
+      "./audio.js",
+      "./sprites.js",
+      "./garden.js",
+      "./market.js",
+      "./kitchen.js",
+      "./main.js",
+    ];
+    let prevPos = -1;
+    for (const src of orderedScripts) {
+      const pos = html.indexOf(src);
+      expect(pos).toBeGreaterThan(prevPos);
+      prevPos = pos;
+    }
+
+    expect(css.includes("touch-action: none")).toBe(true);
   });
 });

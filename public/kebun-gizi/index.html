@@ -2,89 +2,111 @@
 <html lang="id">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kebun Gizi Pixel — Si Cehat</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f5e5a">
+  <title>Kebun Gizi &amp; Dapur Nusantara — Si Cehat</title>
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <div id="game-shell" class="game-shell">
-    <canvas
-      id="garden-canvas"
-      aria-label="Kebun Gizi Pixel 16-bit interaktif dengan 12 petak tanam"
-    ></canvas>
-
-    <!-- TOP FLOATING HUD -->
-    <header class="hud-top" aria-label="Informasi Petani dan Misi">
-      <!-- Top-Left: Farmer Profile -->
-      <section class="panel profile-card" aria-label="Profil Petani">
+  <div id="app-shell" class="app-shell">
+    <!-- COMPACT MOBILE TOP BAR -->
+    <header class="top-bar" aria-label="Profil Petani dan Saldo">
+      <div class="top-profile">
         <div class="avatar-frame">
           <canvas id="farmer-avatar" width="16" height="16" class="pixel-art" aria-hidden="true"></canvas>
         </div>
-        <div class="profile-meta">
-          <div class="profile-row">
+        <div class="top-stats">
+          <div class="top-row">
             <span class="badge-level" id="farmer-level">Lv. 1</span>
-            <span class="profile-name">Petani Cilik</span>
-          </div>
-          <div class="points-row">
-            <span class="star-dot" aria-hidden="true">★</span>
-            <strong id="nutrition-points">0</strong>
-            <span>Poin Gizi</span>
+            <span class="stat-pill stat-points" aria-label="Poin Gizi">
+              <span aria-hidden="true">★</span>
+              <strong id="nutrition-points">0</strong>
+            </span>
+            <span class="stat-pill stat-coins" aria-label="Saldo Koin">
+              <span aria-hidden="true">🪙</span>
+              <strong id="coin-balance">30</strong>
+            </span>
           </div>
         </div>
-      </section>
+      </div>
 
-      <!-- Top-Center: Misi Piring Sehat -->
-      <section class="panel mission-card" aria-label="Misi Piring Sehat">
-        <div class="mission-head">
-          <span class="mission-title">Misi Piring Sehat</span>
-          <span class="mission-bonus">+50 Poin</span>
-        </div>
-        <div class="mission-targets" id="mission-targets"></div>
-      </section>
-
-      <!-- Top-Right: Floating Action Buttons -->
-      <nav class="hud-actions" aria-label="Menu Edukasi">
-        <button type="button" class="icon-pill" id="btn-book" aria-label="Buka Buku Gizi">
-          <span class="pill-emoji" aria-hidden="true">📖</span>
-          <span class="pill-label">Buku Gizi</span>
+      <nav class="top-actions" aria-label="Menu Edukasi dan Suara">
+        <button type="button" class="top-icon-btn" id="btn-book" aria-label="Buka Buku Gizi" title="Buku Gizi">
+          <span aria-hidden="true">📖</span>
         </button>
-        <button type="button" class="icon-pill" id="btn-quiz" aria-label="Buka Kuis Gizi">
-          <span class="pill-emoji" aria-hidden="true">❓</span>
-          <span class="pill-label">Kuis Gizi</span>
+        <button type="button" class="top-icon-btn" id="btn-quiz" aria-label="Buka Kuis Gizi" title="Kuis Gizi">
+          <span aria-hidden="true">❓</span>
         </button>
-        <button type="button" class="icon-pill sound-btn" id="btn-sound" aria-label="Suara aktif" aria-pressed="true">
-          <span class="pill-emoji" id="sound-icon" aria-hidden="true">🔊</span>
-          <span class="pill-label" id="sound-label">Suara</span>
+        <button type="button" class="top-icon-btn" id="btn-sound" aria-label="Suara aktif" aria-pressed="true" title="Suara">
+          <span id="sound-icon" aria-hidden="true">🔊</span>
         </button>
       </nav>
     </header>
 
-    <!-- TOAST / STATUS HINT -->
+    <!-- TOAST FEEDBACK -->
     <div id="status-banner" class="status-banner" role="status" aria-live="polite">
-      Pilih benih sayur di bawah, lalu klik petak tanah kosong untuk menanam!
+      Pilih benih sayur atau bumbu di bawah, lalu ketuk petak tanah untuk menanam!
     </div>
 
-    <!-- BOTTOM DOCK -->
-    <footer class="hud-dock" aria-label="Alat dan Benih Sayur">
-      <div class="panel dock-inner">
-        <!-- Left: Tools -->
-        <div class="tools-group" role="group" aria-label="Alat Kebun">
-          <button type="button" class="tool-btn" id="tool-water" data-tool="water" aria-pressed="false">
-            <canvas id="icon-water" width="16" height="16" class="pixel-art tool-sprite" aria-hidden="true"></canvas>
-            <span>Siram</span>
-          </button>
-          <button type="button" class="tool-btn" id="tool-harvest" data-tool="harvest" aria-pressed="false">
-            <canvas id="icon-harvest" width="16" height="16" class="pixel-art tool-sprite" aria-hidden="true"></canvas>
-            <span>Panen</span>
-          </button>
+    <!-- MAIN 3-VIEW STAGE -->
+    <main class="stage-stack">
+      <!-- VIEW 1: KEBUN -->
+      <section id="view-kebun" class="tab-view kebun-view" aria-label="Kebun Gizi">
+        <div class="mission-strip" aria-label="Misi Piring Sehat">
+          <div class="mission-strip-head">
+            <span class="mission-title">Misi Panen</span>
+            <span class="mission-bonus">+50★ +25🪙</span>
+          </div>
+          <div class="mission-targets" id="mission-targets"></div>
         </div>
 
-        <div class="dock-divider" aria-hidden="true"></div>
+        <div class="garden-canvas-wrap">
+          <canvas
+            id="garden-canvas"
+            aria-label="Kebun Gizi interaktif dengan 12 petak tanam"
+          ></canvas>
+        </div>
 
-        <!-- Right: 10 Vegetable Seeds Horizontal Scroll -->
-        <div class="seeds-scroll" id="seeds-list" role="listbox" aria-label="Daftar 10 Benih Sayur"></div>
-      </div>
-    </footer>
+        <div class="kebun-dock" aria-label="Alat dan Daftar 14 Benih">
+          <div class="tools-group" role="group" aria-label="Alat Kebun">
+            <button type="button" class="tool-btn" id="tool-water" data-tool="water" aria-pressed="false">
+              <canvas id="icon-water" width="16" height="16" class="pixel-art tool-sprite" aria-hidden="true"></canvas>
+              <span>Siram</span>
+            </button>
+            <button type="button" class="tool-btn" id="tool-harvest" data-tool="harvest" aria-pressed="false">
+              <canvas id="icon-harvest" width="16" height="16" class="pixel-art tool-sprite" aria-hidden="true"></canvas>
+              <span>Panen</span>
+            </button>
+          </div>
+          <div class="dock-divider" aria-hidden="true"></div>
+          <div class="seeds-scroll" id="seeds-list" role="listbox" aria-label="Daftar 14 Benih Nusantara"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: PASAR PENJUAL -->
+      <section id="view-pasar" class="tab-view scroll-view" aria-label="Pasar Penjual" hidden></section>
+
+      <!-- VIEW 3: DAPUR NUSANTARA -->
+      <section id="view-dapur" class="tab-view scroll-view" aria-label="Dapur Nusantara" hidden></section>
+    </main>
+
+    <!-- MOBILE BOTTOM 3-TAB NAVIGATION -->
+    <nav id="bottom-nav" class="bottom-nav" aria-label="Navigasi Utama">
+      <button type="button" class="nav-tab active" id="tab-kebun" data-tab="kebun" aria-pressed="true">
+        <span class="nav-icon" aria-hidden="true">🌱</span>
+        <span class="nav-label">Kebun</span>
+      </button>
+      <button type="button" class="nav-tab" id="tab-pasar" data-tab="pasar" aria-pressed="false">
+        <span class="nav-icon" aria-hidden="true">🏪</span>
+        <span class="nav-label">Pasar</span>
+        <span class="nav-badge" id="badge-pasar" hidden>0</span>
+      </button>
+      <button type="button" class="nav-tab" id="tab-dapur" data-tab="dapur" aria-pressed="false">
+        <span class="nav-icon" aria-hidden="true">🍲</span>
+        <span class="nav-label">Dapur</span>
+        <span class="nav-badge badge-green" id="badge-dapur" hidden>0</span>
+      </button>
+    </nav>
   </div>
 
   <!-- MODAL: KARTU EDUKASI GIZI -->
@@ -96,16 +118,18 @@
       </div>
       <div class="fact-body">
         <div class="fact-sprite-wrap">
-          <canvas id="fact-sprite" width="32" height="32" class="pixel-art fact-canvas" aria-hidden="true"></canvas>
+          <canvas id="fact-sprite" width="96" height="96" class="fact-canvas" aria-hidden="true"></canvas>
         </div>
-        <h2 id="fact-title">Wortel</h2>
+        <h2 id="fact-title">Bayam</h2>
+        <div class="fact-price-row" id="fact-price"></div>
         <div class="nutrient-chips" id="fact-nutrients"></div>
         <p class="fact-benefit" id="fact-benefit"></p>
         <div class="fact-tip-box">
           <strong>Tips Makan Sehat:</strong>
           <span id="fact-tip"></span>
         </div>
-        <button type="button" class="primary-pill full-btn" data-close="modal-fact">Asyik! Lanjut Berkebun</button>
+        <div class="fact-recipes-box" id="fact-recipes"></div>
+        <button type="button" class="primary-pill full-btn" data-close="modal-fact">Asyik! Lanjut Main</button>
       </div>
     </div>
   </dialog>
@@ -115,8 +139,8 @@
     <div class="modal-card">
       <div class="modal-head">
         <div>
-          <h2 id="book-title">Buku Gizi Kebun</h2>
-          <p class="modal-sub" id="book-progress">0 / 10 Sayur Terkumpul</p>
+          <h2 id="book-title">Buku Gizi Nusantara</h2>
+          <p class="modal-sub" id="book-progress">0 / 14 Tanaman Terkumpul</p>
         </div>
         <button type="button" class="modal-close" data-close="modal-book" aria-label="Tutup">×</button>
       </div>
@@ -138,16 +162,42 @@
         <div class="quiz-feedback" id="quiz-feedback" hidden></div>
         <div class="quiz-actions">
           <button type="button" class="secondary-pill" data-close="modal-quiz">Tutup</button>
-          <button type="button" class="primary-pill" id="quiz-next">Soal Lain (+15 Poin)</button>
+          <button type="button" class="primary-pill" id="quiz-next">Soal Lain (+15★ +10🪙)</button>
         </div>
       </div>
     </div>
   </dialog>
 
+  <!-- MODAL: DETAIL & PERSIAPAN RESEP -->
+  <dialog id="modal-recipe-prep" class="pixel-modal" aria-labelledby="prep-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h2 id="prep-title">Sayur Bening Bayam</h2>
+          <p class="modal-sub" id="prep-origin"></p>
+        </div>
+        <button type="button" class="modal-close" data-close="modal-recipe-prep" aria-label="Tutup">×</button>
+      </div>
+      <div class="prep-body">
+        <div class="prep-hero">
+          <canvas id="prep-dish-canvas" width="220" height="220" class="prep-dish-canvas" aria-hidden="true"></canvas>
+          <p class="prep-desk" id="prep-desk"></p>
+        </div>
+        <h3 class="prep-subhead">Bahan yang Dibutuhkan:</h3>
+        <div class="prep-ingredients" id="prep-ingredients"></div>
+        <button type="button" class="primary-pill full-btn" id="prep-primary-btn">Mulai Masak</button>
+      </div>
+    </div>
+  </dialog>
+
   <script defer src="./nutritionData.js"></script>
+  <script defer src="./recipesData.js"></script>
+  <script defer src="./artEngine.js"></script>
   <script defer src="./audio.js"></script>
   <script defer src="./sprites.js"></script>
   <script defer src="./garden.js"></script>
+  <script defer src="./market.js"></script>
+  <script defer src="./kitchen.js"></script>
   <script defer src="./main.js"></script>
 </body>
 </html>
