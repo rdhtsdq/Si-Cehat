@@ -6,6 +6,7 @@
     ASSETS_MANIFEST,
     INTERSECTION_MATRIX,
     SiCehatStoryEngine,
+    StorySpriteCache,
   } = root.SiCehatStoryPack;
 
   const engine = new SiCehatStoryEngine(
@@ -13,6 +14,20 @@
     ASSETS_MANIFEST,
     INTERSECTION_MATRIX,
   );
+  const sprites = new StorySpriteCache();
+
+  function drawIntoCanvas(el, sourceCanvas) {
+    if (!el || !sourceCanvas) return;
+    el.width = sourceCanvas.width;
+    el.height = sourceCanvas.height;
+    const ctx = el.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, el.width, el.height);
+    ctx.drawImage(sourceCanvas, 0, 0);
+  }
+
+  drawIntoCanvas(document.getElementById('hud-book-icon'), sprites.hudBook);
+  drawIntoCanvas(document.getElementById('hud-bag-icon'), sprites.hudBackpack);
 
   // Subtle 8-bit sound feedback
   const sound = {
@@ -67,9 +82,9 @@
   const elSceneArt = document.getElementById('scene-art');
   const elSceneCaption = document.getElementById('scene-caption');
   const elScenePrimary = document.getElementById('scene-primary');
-  const elScenePrimaryUse = document.getElementById('scene-primary-use');
+  const elScenePrimaryCanvas = document.getElementById('scene-primary-canvas');
   const elSceneSecondary = document.getElementById('scene-secondary');
-  const elSceneSecondaryUse = document.getElementById('scene-secondary-use');
+  const elSceneSecondaryCanvas = document.getElementById('scene-secondary-canvas');
   const elNodePhase = document.getElementById('node-phase');
   const elReaderStoryTitle = document.getElementById('reader-story-title');
   const elNodeTitle = document.getElementById('node-title');
@@ -218,16 +233,16 @@
     elSceneArt.setAttribute('aria-label', rendered.ariaLabel || 'Ilustrasi cerita');
     elSceneCaption.textContent = rendered.caption || rendered.ariaLabel || '';
 
-    if (rendered.primaryOverlay) {
-      elScenePrimaryUse.setAttribute('href', `#${rendered.primaryOverlay.id}`);
+    if (rendered.primaryOverlay && sprites.items[rendered.primaryOverlay.id]) {
+      drawIntoCanvas(elScenePrimaryCanvas, sprites.items[rendered.primaryOverlay.id]);
       elScenePrimary.title = rendered.primaryOverlay.name;
       elScenePrimary.hidden = false;
     } else {
       elScenePrimary.hidden = true;
     }
 
-    if (rendered.secondaryOverlay) {
-      elSceneSecondaryUse.setAttribute('href', `#${rendered.secondaryOverlay.id}`);
+    if (rendered.secondaryOverlay && sprites.items[rendered.secondaryOverlay.id]) {
+      drawIntoCanvas(elSceneSecondaryCanvas, sprites.items[rendered.secondaryOverlay.id]);
       elSceneSecondary.title = rendered.secondaryOverlay.name;
       elSceneSecondary.hidden = false;
     } else {
@@ -265,22 +280,43 @@
           btn.classList.add('secret-unlocked');
         }
 
+        if (ch.requiresItem) {
+          const ov = ASSETS_MANIFEST.overlayBadges.find(
+            (o) => o.linkedItem === ch.requiresItem,
+          );
+          if (ov && sprites.items[ov.id]) {
+            const icWrap = document.createElement('div');
+            icWrap.className = 'choice-item-icon';
+            const ic = document.createElement('canvas');
+            ic.className = 'pixel-art';
+            ic.style.width = '100%';
+            ic.style.height = '100%';
+            drawIntoCanvas(ic, sprites.items[ov.id]);
+            icWrap.appendChild(ic);
+            btn.appendChild(icWrap);
+          }
+        }
+
+        const textWrap = document.createElement('div');
+        textWrap.className = 'choice-text-wrap';
+
         const lbl = document.createElement('span');
         lbl.className = 'choice-label';
         lbl.textContent = (!avail.unlocked ? '🔒 ' : '') + ch.label;
-        btn.appendChild(lbl);
+        textWrap.appendChild(lbl);
 
         if (!avail.unlocked && avail.reason) {
           const hint = document.createElement('span');
           hint.className = 'choice-hint';
           hint.textContent = avail.reason;
-          btn.appendChild(hint);
+          textWrap.appendChild(hint);
         } else if (avail.unlocked && avail.isSecretRoute) {
           const hint = document.createElement('span');
           hint.className = 'choice-hint';
           hint.textContent = '✨ Jalur Rahasia Terbuka dari Item/Petunjuk Kamu!';
-          btn.appendChild(hint);
+          textWrap.appendChild(hint);
         }
+        btn.appendChild(textWrap);
 
         if (avail.unlocked) {
           btn.addEventListener('click', () => {
@@ -317,8 +353,16 @@
     for (const itemId of engine.state.inventory) {
       const ov = ASSETS_MANIFEST.overlayBadges.find((o) => o.linkedItem === itemId);
       const chip = document.createElement('span');
-      chip.className = 'mini-tag gold';
-      chip.textContent = `🎒 ${ov ? ov.name : itemId}`;
+      chip.className = 'reward-chip';
+      if (ov && sprites.items[ov.id]) {
+        const ic = document.createElement('canvas');
+        ic.className = 'pixel-art';
+        drawIntoCanvas(ic, sprites.items[ov.id]);
+        chip.appendChild(ic);
+      }
+      const txt = document.createElement('span');
+      txt.textContent = ov ? ov.name : itemId;
+      chip.appendChild(txt);
       elEndingRewards.appendChild(chip);
     }
 
@@ -372,13 +416,18 @@
       const earned = engine.state.inventory.includes(ov.linkedItem);
       const card = document.createElement('div');
       card.className = `inv-card ${earned ? 'earned' : 'locked'}`;
-      card.innerHTML = `
-        <svg viewBox="0 0 120 120" aria-hidden="true">
-          <use href="#${ov.id}"></use>
-        </svg>
-        <span class="inv-name">${ov.name}</span>
-        <span class="inv-status">${earned ? 'Sudah Diraih ✓' : 'Belum Terbuka'}</span>
-      `;
+      const c = document.createElement('canvas');
+      c.className = 'pixel-art';
+      drawIntoCanvas(c, sprites.items[ov.id]);
+      const nameEl = document.createElement('span');
+      nameEl.className = 'inv-name';
+      nameEl.textContent = ov.name;
+      const statusEl = document.createElement('span');
+      statusEl.className = 'inv-status';
+      statusEl.textContent = earned ? 'Sudah Diraih ✓' : 'Cari di cerita!';
+      card.appendChild(c);
+      card.appendChild(nameEl);
+      card.appendChild(statusEl);
       grid.appendChild(card);
     }
   }

@@ -33,6 +33,7 @@ describe("Buku Cerita Interaktif web module & branching engine", () => {
       "index.html",
       "style.css",
       "story-data.js",
+      "story-sprites.js",
       "story-engine.js",
       "main.js",
       "assets/sprites/scene-atlas-4x4.png",
@@ -45,7 +46,7 @@ describe("Buku Cerita Interaktif web module & branching engine", () => {
     expect(html.includes('type="module"')).toBe(false);
     expect(html.includes("./main.js")).toBe(true);
 
-    for (const jsFile of ["story-data.js", "story-engine.js", "main.js"]) {
+    for (const jsFile of ["story-data.js", "story-sprites.js", "story-engine.js", "main.js"]) {
       const code = readFileSync(join(dir, jsFile), "utf8");
       expect(() => new vm.Script(code, { filename: jsFile })).not.toThrow();
     }

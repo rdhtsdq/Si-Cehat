@@ -32,29 +32,42 @@
 
 .scene-overlay-badge {
   position: absolute;
-  width: 26%;
-  height: 26%;
+  width: 28%;
+  height: 28%;
   right: 10px;
   bottom: 10px;
-  background: #fffdf5;
+  background: radial-gradient(circle at 30% 30%, #ffffff 0%, #fff4d2 100%);
   border: 3px solid #087b77;
   border-radius: 50%;
-  padding: 6px;
-  box-shadow: 0 4px 12px rgba(8, 63, 59, 0.24);
+  padding: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 0 #054d4a, 0 6px 14px rgba(8, 63, 59, 0.28);
   animation: badgePop 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .scene-overlay-secondary {
   position: absolute;
-  width: 21%;
-  height: 21%;
+  width: 22%;
+  height: 22%;
   left: 10px;
   top: 10px;
-  background: #fff0b7;
-  border: 2.5px solid #d97706;
+  background: radial-gradient(circle at 30% 30%, #fffdf5 0%, #ffe699 100%);
+  border: 3px solid #c44d12;
   border-radius: 50%;
-  padding: 4px;
-  box-shadow: 0 3px 8px rgba(43, 27, 18, 0.18);
+  padding: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 0 #8a340b, 0 4px 10px rgba(43, 27, 18, 0.22);
+}
+
+.overlay-pixel-canvas {
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
 }
 
 .scene-tag-pill {
