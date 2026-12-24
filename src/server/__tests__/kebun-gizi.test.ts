@@ -13,14 +13,22 @@ interface QuizQuestion {
 interface Vegetable {
   id: string;
   name: string;
+  category: "sayur" | "bumbu";
   sproutType: string;
+  accent: string;
+  points: number;
+  sellPrice: number;
+  buyPrice: number;
+  artKey: string;
   nutrients: string[];
   benefit: string;
   tip: string;
 }
 
 function loadKebunGiziData(): {
+  GARDEN_CROPS: Vegetable[];
   VEGETABLES: Vegetable[];
+  VEGETABLE_MAP: Record<string, Vegetable>;
   QUIZ_QUESTIONS: QuizQuestion[];
   generatePlateMission: (prev?: string[]) => string[];
 } {
@@ -32,7 +40,9 @@ function loadKebunGiziData(): {
   sandbox.globalThis = sandbox;
   vm.runInNewContext(src, sandbox, { filename: "nutritionData.js" });
   return sandbox.KebunGizi as {
+    GARDEN_CROPS: Vegetable[];
     VEGETABLES: Vegetable[];
+    VEGETABLE_MAP: Record<string, Vegetable>;
     QUIZ_QUESTIONS: QuizQuestion[];
     generatePlateMission: (prev?: string[]) => string[];
   };
@@ -69,21 +79,35 @@ describe("Kebun Gizi Pixel static assets & nutrition data", () => {
     }
   });
 
-  it("defines 10 distinct vegetables covering leafy, vine, and stalk sprout types", () => {
-    const { VEGETABLES } = loadKebunGiziData();
-    expect(VEGETABLES).toHaveLength(10);
-    const ids = new Set(VEGETABLES.map((v) => v.id));
-    expect(ids.size).toBe(10);
+  it("defines 14 Nusantara-compatible garden crops covering sayur, bumbu, and all sprout types with valid WebP art keys", () => {
+    const { GARDEN_CROPS, VEGETABLES, VEGETABLE_MAP } = loadKebunGiziData();
+    const expectedIds = [
+      "bayam", "kangkung", "wortel", "tomat", "jagung", "labu", "kacangpanjang", "timun",
+      "cabai", "bawang", "kemangi", "serai", "kunyit", "jahe",
+    ];
 
-    const sproutTypes = new Set(VEGETABLES.map((v) => v.sproutType));
+    expect(GARDEN_CROPS).toHaveLength(14);
+    expect(VEGETABLES).toBe(GARDEN_CROPS);
+    expect(GARDEN_CROPS.map((v) => v.id)).toEqual(expectedIds);
+
+    const sproutTypes = new Set(GARDEN_CROPS.map((v) => v.sproutType));
     expect(sproutTypes.has("leafy")).toBe(true);
     expect(sproutTypes.has("vine")).toBe(true);
     expect(sproutTypes.has("stalk")).toBe(true);
 
-    for (const veg of VEGETABLES) {
-      expect(veg.nutrients.length).toBeGreaterThanOrEqual(2);
-      expect(veg.benefit.length).toBeGreaterThan(10);
-      expect(veg.tip.length).toBeGreaterThan(10);
+    const categories = new Set(GARDEN_CROPS.map((v) => v.category));
+    expect(categories.has("sayur")).toBe(true);
+    expect(categories.has("bumbu")).toBe(true);
+
+    const artDir = join(process.cwd(), "public/kebun-gizi/assets/art");
+    for (const crop of GARDEN_CROPS) {
+      expect(VEGETABLE_MAP[crop.id]).toBe(crop);
+      expect(crop.sellPrice).toBeGreaterThan(0);
+      expect(crop.buyPrice).toBeGreaterThan(crop.sellPrice);
+      expect(existsSync(join(artDir, `${crop.artKey}.webp`))).toBe(true);
+      expect(crop.nutrients.length).toBeGreaterThanOrEqual(2);
+      expect(crop.benefit.length).toBeGreaterThan(10);
+      expect(crop.tip.length).toBeGreaterThan(10);
     }
   });
 
