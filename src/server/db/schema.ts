@@ -167,6 +167,7 @@ export const activityLogs = pgTable("ActivityLog", {
   durationMinutes: integer("durationMinutes").notNull().default(0),
   intensity: text("intensity").default("Sedang"),
   notes: text("notes"),
+  loggedBy: text("loggedBy").notNull().default("parent"),
   createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
 });
 

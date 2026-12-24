@@ -826,7 +826,7 @@ parentRoutes.delete("/tracker/growth/:id", async (c) => {
 });
 
 // 4b. GET, POST, DELETE /api/tracker/activities
-const createActivitySchema = z.object({
+export const createActivitySchema = z.object({
   childId: z.string().min(1, "childId harus diisi"),
   date: z
     .string()
@@ -834,10 +834,43 @@ const createActivitySchema = z.object({
     .optional(),
   title: z.string().trim().min(2, "Judul aktivitas minimal 2 karakter"),
   category: z.string().default("Aktivitas Fisik"),
-  durationMinutes: z.number().int().min(1).max(720).default(30),
+  durationMinutes: z.number().int().min(0).max(720).default(0),
   intensity: z.enum(["Ringan", "Sedang", "Kuat"]).default("Sedang"),
   notes: z.string().trim().optional(),
+  loggedBy: z.enum(["parent", "child"]).default("parent"),
 });
+
+export function summarizeActivities(
+  list: ReadonlyArray<{
+    category: string;
+    durationMinutes: number | null;
+    loggedBy?: string | null;
+  }>,
+  waterGlasses: number
+) {
+  const totalMinutes = list
+    .filter((a) => a.category === "Aktivitas Fisik")
+    .reduce((acc, curr) => acc + (curr.durationMinutes || 0), 0);
+
+  const targetMinutes = 60;
+  let status = "Kurang Aktif";
+  if (totalMinutes >= 60) {
+    status = "Sangat Aktif";
+  } else if (totalMinutes >= 30) {
+    status = "Cukup Aktif";
+  }
+
+  const childLoggedCount = list.filter((a) => a.loggedBy === "child").length;
+
+  return {
+    totalMinutes,
+    targetMinutes,
+    waterGlasses,
+    status,
+    percentage: Math.min(100, Math.round((totalMinutes / targetMinutes) * 100)),
+    childLoggedCount,
+  };
+}
 
 parentRoutes.get("/tracker/activities", async (c) => {
   const session = await getSession(c);
@@ -858,6 +891,17 @@ parentRoutes.get("/tracker/activities", async (c) => {
       .limit(1);
     if (!first) return c.json({ activities: [], summary: null });
     childId = first.id;
+  } else if (session.user.role !== "ADMIN") {
+    const [owned] = await drizzleDb
+      .select({ id: children.id })
+      .from(children)
+      .where(
+        and(eq(children.id, childId), eq(children.guardianId, session.user.id))
+      )
+      .limit(1);
+    if (!owned) {
+      return c.json({ error: { message: "Anak tidak ditemukan." } }, 404);
+    }
   }
 
   try {
@@ -872,10 +916,6 @@ parentRoutes.get("/tracker/activities", async (c) => {
       )
       .orderBy(desc(activityLogs.createdAt));
 
-    const totalMinutes = list
-      .filter((a) => a.category === "Aktivitas Fisik")
-      .reduce((acc, curr) => acc + (curr.durationMinutes || 0), 0);
-
     const [progress] = await drizzleDb
       .select()
       .from(dailyProgresses)
@@ -888,13 +928,6 @@ parentRoutes.get("/tracker/activities", async (c) => {
       .limit(1);
 
     const waterGlasses = progress?.waterGlasses ?? 0;
-    const targetMinutes = 60;
-    let status = "Kurang Aktif";
-    if (totalMinutes >= 60) {
-      status = "Sangat Aktif";
-    } else if (totalMinutes >= 30) {
-      status = "Cukup Aktif";
-    }
 
     return c.json({
       activities: list.map((a) => ({
@@ -906,15 +939,10 @@ parentRoutes.get("/tracker/activities", async (c) => {
         durationMinutes: a.durationMinutes,
         intensity: a.intensity,
         notes: a.notes,
+        loggedBy: a.loggedBy,
         createdAt: a.createdAt,
       })),
-      summary: {
-        totalMinutes,
-        targetMinutes,
-        waterGlasses,
-        status,
-        percentage: Math.min(100, Math.round((totalMinutes / targetMinutes) * 100)),
-      },
+      summary: summarizeActivities(list, waterGlasses),
     });
   } catch (error) {
     console.error("Get activities error:", error);
@@ -937,9 +965,22 @@ parentRoutes.post("/tracker/activities", async (c) => {
     );
   }
 
-  const { childId, date, title, category, durationMinutes, intensity, notes } = parsed.data;
+  const { childId, date, title, category, durationMinutes, intensity, notes, loggedBy } = parsed.data;
   const dateStr = date || new Date().toISOString().slice(0, 10);
   const targetDate = new Date(`${dateStr.slice(0, 10)}T00:00:00.000Z`);
+
+  if (session.user.role !== "ADMIN") {
+    const [owned] = await drizzleDb
+      .select({ id: children.id })
+      .from(children)
+      .where(
+        and(eq(children.id, childId), eq(children.guardianId, session.user.id))
+      )
+      .limit(1);
+    if (!owned) {
+      return c.json({ error: { message: "Anak tidak ditemukan." } }, 404);
+    }
+  }
 
   try {
     const [created] = await drizzleDb
@@ -952,6 +993,7 @@ parentRoutes.post("/tracker/activities", async (c) => {
         durationMinutes,
         intensity,
         notes: notes || null,
+        loggedBy,
       })
       .returning();
 
@@ -1004,6 +1046,7 @@ parentRoutes.post("/tracker/activities", async (c) => {
         durationMinutes: created.durationMinutes,
         intensity: created.intensity,
         notes: created.notes,
+        loggedBy: created.loggedBy,
         createdAt: created.createdAt,
       },
     });

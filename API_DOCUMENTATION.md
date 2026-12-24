@@ -535,6 +535,31 @@ console.log("Status Gizi:", measurement.nutritionalStatus);
 
 ---
 
+### 3.11b. GET & POST `/api/tracker/activities` - Catatan Aktivitas & Kebiasaan Anak
+Mengambil dan mencatat aktivitas fisik maupun kebiasaan sehat harian anak (baik yang dicatat oleh orang tua maupun langsung dari Mode Anak).
+
+#### Query Parameters (`GET`)
+- `childId`: ID anak (opsional; default anak pertama milik orang tua).
+- `date`: Tanggal `YYYY-MM-DD` (opsional; default hari ini).
+
+#### Request Body (`POST`)
+| Field | Data Type | Mandatory | Description |
+| :--- | :--- | :--- | :--- |
+| `childId` | `String (UUID)` | Yes | ID anak. |
+| `date` | `String (YYYY-MM-DD)` | No | Tanggal aktivitas (default hari ini). |
+| `title` | `String` | Yes | Nama aktivitas/kebiasaan (min. 2 karakter). |
+| `category` | `String` | No | Kategori (mis. `Aktivitas Fisik`, `Hidrasi Sehat`, `Gizi Seimbang`, `Istirahat`, `Kebiasaan Sehat`). |
+| `durationMinutes` | `Number (0-720)` | No | Durasi menit (`0` diperbolehkan untuk kebiasaan instan; default `0`). |
+| `intensity` | `String` | No | `Ringan`, `Sedang`, atau `Kuat` (default `Sedang`). |
+| `notes` | `String` | No | Catatan tambahan atau mood anak. |
+| `loggedBy` | `String` | No | Sumber pencatatan: `"parent"` (default) atau `"child"`. |
+
+#### Response Summary (`GET`)
+Mengembalikan `activities[]` (termasuk `loggedBy`) dan `summary`:
+- `totalMinutes`, `targetMinutes`, `waterGlasses`, `status`, `percentage`, serta `childLoggedCount` (jumlah catatan yang berasal dari Mode Anak).
+
+---
+
 ### 3.12. POST `/api/nutrition/calculate` - Kalkulator Nutrisi & Kandungan Gula
 Menghitung estimasi kalori, makronutrisi (karbohidrat, protein, lemak), serta kandungan gula dari porsi makanan atau resep.
 
