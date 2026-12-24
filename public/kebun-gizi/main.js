@@ -1,12 +1,17 @@
-import { audio } from './audio.js';
-import { GardenRenderer, GRID_COLS, GRID_ROWS } from './garden.js';
-import {
-  generatePlateMission,
-  QUIZ_QUESTIONS,
-  VEGETABLES,
-  VEGETABLE_MAP,
-} from './nutritionData.js';
-import { SpriteCache } from './sprites.js';
+(function (root) {
+  'use strict';
+
+  const {
+    audio,
+    GardenRenderer,
+    GRID_COLS,
+    GRID_ROWS,
+    generatePlateMission,
+    QUIZ_QUESTIONS,
+    VEGETABLES,
+    VEGETABLE_MAP,
+    SpriteCache,
+  } = root.KebunGizi;
 
 const STORAGE_KEY = 'kebun-gizi-pixel-v1';
 
@@ -307,6 +312,15 @@ document.querySelectorAll('[data-close]').forEach((btn) => {
   });
 });
 
+document.querySelectorAll('dialog.pixel-modal').forEach((dlg) => {
+  dlg.addEventListener('click', (e) => {
+    if (e.target === dlg) {
+      audio.playClick();
+      dlg.close();
+    }
+  });
+});
+
 // Plot interactions
 function harvestPlot(plotIndex) {
   const plot = state.plots[plotIndex];
@@ -435,12 +449,13 @@ syncSoundUi();
 updateProfileHud();
 updateMissionHud();
 
-const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-let lastTs = performance.now();
+  const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let lastTs = null;
 
-function frame(now) {
-  const dt = Math.min((now - lastTs) / 1000, 0.1);
-  lastTs = now;
+  function frame(now) {
+    const rawDt = lastTs === null ? 0 : (now - lastTs) / 1000;
+    const dt = Math.max(0, Math.min(rawDt, 0.1));
+    lastTs = now;
 
   // Gentle passive growth for watered crops
   let dirty = false;
@@ -450,7 +465,7 @@ function frame(now) {
       if (plot.growTimer >= 4.0) {
         plot.growTimer = 0;
         plot.stage += 1;
-        plot.watered = false;
+        plot.watered = plot.stage >= 3;
         dirty = true;
       }
     }
@@ -464,3 +479,4 @@ function frame(now) {
 }
 
 requestAnimationFrame(frame);
+})(typeof globalThis !== 'undefined' ? globalThis : window);

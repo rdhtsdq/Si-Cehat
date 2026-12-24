@@ -1,4 +1,7 @@
-class AudioEngine {
+(function (root) {
+  'use strict';
+
+  class AudioEngine {
   constructor() {
     this.ctx = null;
     this.muted = false;
@@ -98,4 +101,6 @@ class AudioEngine {
   }
 }
 
-export const audio = new AudioEngine();
+  const audio = new AudioEngine();
+  root.KebunGizi = Object.assign(root.KebunGizi || {}, { AudioEngine, audio });
+})(typeof globalThis !== 'undefined' ? globalThis : window);

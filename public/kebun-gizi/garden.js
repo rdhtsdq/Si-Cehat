@@ -1,10 +1,13 @@
-import { VEGETABLE_MAP } from './nutritionData.js';
+(function (root) {
+  'use strict';
 
-export const LOGICAL_W = 480;
-export const LOGICAL_H = 270;
+  const { VEGETABLE_MAP } = root.KebunGizi;
 
-export const GRID_COLS = 4;
-export const GRID_ROWS = 3;
+  const LOGICAL_W = 480;
+  const LOGICAL_H = 270;
+
+  const GRID_COLS = 4;
+  const GRID_ROWS = 3;
 const PLOT_W = 44;
 const PLOT_H = 30;
 const PLOT_GAP_X = 8;
@@ -168,14 +171,22 @@ function drawStaticBackground() {
   ctx.fillStyle = '#4cb5f5';
   ctx.fillRect(110, 145, 12, 3);
 
-  // Wooden garden sign on right ("KEBUN GIZI")
-  ctx.fillStyle = '#733f1b';
-  ctx.fillRect(356, 146, 4, 22);
-  ctx.fillStyle = '#d99e62';
-  ctx.fillRect(344, 134, 28, 14);
-  ctx.fillStyle = '#8f5526';
-  ctx.fillRect(344, 134, 28, 1);
-  ctx.fillRect(344, 147, 28, 1);
+    // Wooden garden sign on right
+    ctx.fillStyle = '#733f1b';
+    ctx.fillRect(356, 146, 4, 22);
+    ctx.fillStyle = '#d99e62';
+    ctx.fillRect(344, 134, 28, 14);
+    ctx.fillStyle = '#8f5526';
+    ctx.fillRect(344, 134, 28, 1);
+    ctx.fillRect(344, 147, 28, 1);
+    // Pixel sprout emblem + pixel text bars on sign
+    ctx.fillStyle = '#2f7f41';
+    ctx.fillRect(348, 141, 2, 3);
+    ctx.fillRect(347, 139, 2, 2);
+    ctx.fillRect(349, 138, 2, 2);
+    ctx.fillStyle = '#6e3d19';
+    ctx.fillRect(353, 138, 15, 2);
+    ctx.fillRect(353, 142, 11, 2);
   // Tiny pixel flower beside sign
   ctx.fillStyle = '#ffcf40';
   ctx.fillRect(342, 162, 3, 3);
@@ -234,7 +245,7 @@ function buildSoilTile(watered) {
   return canvas;
 }
 
-export class GardenRenderer {
+class GardenRenderer {
   constructor(canvas, sprites) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
@@ -366,7 +377,7 @@ export class GardenRenderer {
   }
 
   update(dt, reducedMotion = false) {
-    const step = Math.min(dt, 0.05);
+    const step = Math.max(0, Math.min(dt, 0.05));
     this.time += step;
 
     if (!reducedMotion) {
@@ -379,8 +390,20 @@ export class GardenRenderer {
         b.phase += step * 8;
         b.x += b.vx * step;
         b.y += (b.vy + Math.sin(this.time * 2.5 + b.phase) * 10) * step;
-        if (b.x < 70 || b.x > LOGICAL_W - 70) b.vx *= -1;
-        if (b.y < 76 || b.y > 210) b.vy *= -1;
+        if (b.x < 70) {
+          b.x = 70;
+          b.vx = Math.abs(b.vx);
+        } else if (b.x > LOGICAL_W - 70) {
+          b.x = LOGICAL_W - 70;
+          b.vx = -Math.abs(b.vx);
+        }
+        if (b.y < 76) {
+          b.y = 76;
+          b.vy = Math.abs(b.vy);
+        } else if (b.y > 210) {
+          b.y = 210;
+          b.vy = -Math.abs(b.vy);
+        }
       }
     }
 
@@ -477,7 +500,7 @@ export class GardenRenderer {
 
     // Butterflies
     for (const b of this.butterflies) {
-      const frame = Math.floor(b.phase) % 2;
+      const frame = Math.abs(Math.floor(b.phase)) % 2;
       const spr = this.sprites.butterflies[b.variant][frame];
       ctx.drawImage(spr, Math.round(b.x), Math.round(b.y));
     }
@@ -532,3 +555,12 @@ export class GardenRenderer {
     ctx.fillRect(cx - 1, cy - 1, 2, 2);
   }
 }
+
+  root.KebunGizi = Object.assign(root.KebunGizi || {}, {
+    GardenRenderer,
+    LOGICAL_W,
+    LOGICAL_H,
+    GRID_COLS,
+    GRID_ROWS,
+  });
+})(typeof globalThis !== 'undefined' ? globalThis : window);

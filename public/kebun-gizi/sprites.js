@@ -2,7 +2,10 @@
 // Every sprite uses colored outlines (never pure #000000), 3+ shading levels,
 // and crisp specular highlights, cached on offscreen canvases.
 
-const SPRITE_SIZE = 28;
+(function (root) {
+  'use strict';
+
+  const SPRITE_SIZE = 28;
 
 function createCanvas(w, h) {
   const c = document.createElement('canvas');
@@ -538,7 +541,7 @@ function buildYoungShoot(accentHex) {
   }
   fillEllipse(g, 10, 14, 3.6, 2.4, (_, __, dx) => (dx < 0 ? G_L : G_M));
   fillEllipse(g, 18, 14, 3.6, 2.4, (_, __, dx) => (dx < 0 ? G_M : G_D));
-  fillEllipse(g, 14, 10, 3.4, 2.8, (_, __, dy) => (dy < 0 ? G_L : G_M));
+  fillEllipse(g, 14, 10, 3.4, 2.8, (_, __, ___, dy) => (dy < 0 ? G_L : G_M));
   // Subtle hint of vegetable color bud
   setPx(g, 13, 11, accentHex);
   setPx(g, 14, 11, accentHex);
@@ -619,7 +622,7 @@ function buildButterflyFrames(wingHex, tipHex) {
   return [renderGridToCanvas(open), renderGridToCanvas(closed)];
 }
 
-export class SpriteCache {
+class SpriteCache {
   constructor() {
     this.vegetables = {};
     this.youngShoots = {};
@@ -677,3 +680,6 @@ export class SpriteCache {
     return this.vegetables[veg.id];
   }
 }
+
+  root.KebunGizi = Object.assign(root.KebunGizi || {}, { SpriteCache });
+})(typeof globalThis !== 'undefined' ? globalThis : window);
