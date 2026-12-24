@@ -372,4 +372,118 @@ describe("Kebun Gizi Pixel static assets & nutrition data", () => {
     expect(() => art.drawIngredient(noopCtx, "daging", 100, 100, 1, 0)).not.toThrow();
     expect(() => art.drawDish(noopCtx, kg.RECIPE_MAP.bening, 150, 150, 296, 296, 1)).not.toThrow();
   });
+
+  it("renders mobile portrait 3x4 garden with accurate scaled hitTestPlot and new economy/cooking audio SFX", () => {
+    const noopCtx = {
+      save() {},
+      restore() {},
+      translate() {},
+      rotate() {},
+      scale() {},
+      beginPath() {},
+      closePath() {},
+      moveTo() {},
+      lineTo() {},
+      bezierCurveTo() {},
+      quadraticCurveTo() {},
+      ellipse() {},
+      arc() {},
+      roundRect() {},
+      rect() {},
+      fill() {},
+      stroke() {},
+      clip() {},
+      fillRect() {},
+      clearRect() {},
+      drawImage() {},
+      fillText() {},
+      setLineDash() {},
+      createLinearGradient() {
+        return { addColorStop() {} };
+      },
+    };
+    const fakeDocument = {
+      createElement() {
+        return {
+          width: 0,
+          height: 0,
+          getContext() {
+            return noopCtx;
+          },
+        };
+      },
+    };
+    class UnloadedImage {
+      complete = false;
+      naturalWidth = 0;
+      naturalHeight = 0;
+      src = "";
+      addEventListener() {}
+    }
+
+    const sandbox: Record<string, unknown> = {
+      window: {},
+      document: fakeDocument,
+      Image: UnloadedImage,
+    };
+    sandbox.globalThis = sandbox;
+    for (const file of [
+      "nutritionData.js",
+      "recipesData.js",
+      "artEngine.js",
+      "audio.js",
+      "sprites.js",
+      "garden.js",
+    ]) {
+      const src = readFileSync(join(process.cwd(), "public/kebun-gizi", file), "utf8");
+      vm.runInNewContext(src, sandbox, { filename: file });
+    }
+    const kg = sandbox.KebunGizi as any;
+    expect(kg.LOGICAL_W).toBe(360);
+    expect(kg.LOGICAL_H).toBe(420);
+    expect(kg.GRID_COLS).toBe(3);
+    expect(kg.GRID_ROWS).toBe(4);
+
+    // Mock scaled canvas rect (half scale: 180x210 at offset 20, 60)
+    const mockCanvas = {
+      width: 0,
+      height: 0,
+      getContext() {
+        return noopCtx;
+      },
+      getBoundingClientRect() {
+        return { left: 20, top: 60, width: 180, height: 210 };
+      },
+    };
+
+    const sprites = new kg.SpriteCache();
+    const renderer = new kg.GardenRenderer(mockCanvas, sprites);
+    const p0 = renderer.getPlotRect(0);
+    const p11 = renderer.getPlotRect(11);
+
+    // Center of plot 0 & plot 11 in client coordinates
+    expect(
+      renderer.hitTestPlot(20 + (p0.x + p0.w / 2) * 0.5, 60 + (p0.y + p0.h / 2) * 0.5),
+    ).toBe(0);
+    expect(
+      renderer.hitTestPlot(20 + (p11.x + p11.w / 2) * 0.5, 60 + (p11.y + p11.h / 2) * 0.5),
+    ).toBe(11);
+    // Outside fence (sky area) returns -1
+    expect(renderer.hitTestPlot(25, 65)).toBe(-1);
+
+    // Stage 3 render with unloaded WebP must not throw
+    const plots = Array.from({ length: 12 }, (_, idx) => ({
+      vegId: idx === 0 ? "bayam" : idx === 1 ? "serai" : null,
+      stage: idx === 0 ? 3 : 2,
+      watered: idx === 0,
+      growTimer: 0,
+    }));
+    expect(() => renderer.render(plots, false)).not.toThrow();
+
+    // New AudioEngine SFX methods
+    for (const method of ["playCoin", "playBuy", "playCookStep", "playCookSuccess", "playError"]) {
+      expect(typeof kg.audio[method]).toBe("function");
+      expect(() => kg.audio[method]()).not.toThrow();
+    }
+  });
 });
