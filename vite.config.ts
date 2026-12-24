@@ -50,6 +50,8 @@ function honoDevPlugin(): Plugin {
       server.middlewares.use((req, _res, next) => {
         if (req.url === "/kebun-gizi" || req.url === "/kebun-gizi/") {
           req.url = "/kebun-gizi/index.html";
+        } else if (req.url === "/buku-cerita" || req.url === "/buku-cerita/") {
+          req.url = "/buku-cerita/index.html";
         }
         next();
       });

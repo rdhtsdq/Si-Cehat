@@ -1,0 +1,98 @@
+/* Layered Composite Scene System for Si Cehat */
+.scene-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 22px;
+  overflow: hidden;
+  border: 3px solid #d9b678;
+  box-shadow: 0 6px 0 #c29552, 0 12px 28px rgba(43, 27, 18, 0.14);
+  background: #fff3cf;
+}
+
+.scene-stage .sceneArt {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  background-image: url("../sprites/scene-atlas-4x4.png");
+  background-size: 416.6667% 416.6667%;
+  background-position: var(--x, 0.6579%) var(--y, 0.6579%);
+  background-repeat: no-repeat;
+  transition: transform 0.35s ease, filter 0.35s ease;
+}
+
+.scene-stage[data-mood="alert"] .sceneArt {
+  filter: sepia(0.18) saturate(1.15);
+}
+
+.scene-stage[data-mood="celebrate"] .sceneArt {
+  transform: scale(1.03);
+  filter: brightness(1.05) saturate(1.12);
+}
+
+.scene-overlay-badge {
+  position: absolute;
+  width: 26%;
+  height: 26%;
+  right: 10px;
+  bottom: 10px;
+  background: #fffdf5;
+  border: 3px solid #087b77;
+  border-radius: 50%;
+  padding: 6px;
+  box-shadow: 0 4px 12px rgba(8, 63, 59, 0.24);
+  animation: badgePop 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.scene-overlay-secondary {
+  position: absolute;
+  width: 21%;
+  height: 21%;
+  left: 10px;
+  top: 10px;
+  background: #fff0b7;
+  border: 2.5px solid #d97706;
+  border-radius: 50%;
+  padding: 4px;
+  box-shadow: 0 3px 8px rgba(43, 27, 18, 0.18);
+}
+
+.scene-tag-pill {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  max-width: 62%;
+  background: rgba(8, 63, 59, 0.9);
+  color: #fffbe8;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 5px 10px;
+  border-radius: 999px;
+  line-height: 1.25;
+}
+
+/* Miniature atlas preview crop for library cards */
+.story-thumb {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 16px;
+  border: 2px solid #e7cfa0;
+  background-image: url("../sprites/scene-atlas-4x4.png");
+  background-size: 416.6667% 416.6667%;
+  background-position: var(--x, 0.6579%) var(--y, 0.6579%);
+  background-repeat: no-repeat;
+  background-color: #fff3cf;
+}
+
+@keyframes badgePop {
+  0% { transform: scale(0.4) rotate(-12deg); opacity: 0; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene-stage .sceneArt,
+  .scene-overlay-badge {
+    animation: none;
+    transition: none;
+  }
+}

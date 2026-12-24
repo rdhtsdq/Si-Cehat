@@ -9,9 +9,11 @@ const app = new Hono();
 // Mount all /api/* routes
 app.route("/", apiApp);
 
-// Convenience route for Kebun Gizi Pixel web game
+// Convenience routes for web games (Kebun Gizi Pixel & Buku Cerita)
 app.get("/kebun-gizi", (c) => c.redirect("/kebun-gizi/index.html", 302));
 app.get("/kebun-gizi/", serveStatic({ path: "./dist/kebun-gizi/index.html" }));
+app.get("/buku-cerita", (c) => c.redirect("/buku-cerita/index.html", 302));
+app.get("/buku-cerita/", serveStatic({ path: "./dist/buku-cerita/index.html" }));
 
 // Serve static assets from Vite build output (./dist)
 app.use("/*", serveStatic({ root: "./dist" }));
