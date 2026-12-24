@@ -291,4 +291,85 @@ describe("Kebun Gizi Pixel static assets & nutrition data", () => {
     expect(migrated.inventory).toEqual({});
     expect(migrated.recipeStars).toEqual({});
   });
+
+  it("loads artEngine with valid WebP mappings, procedural fallbacks, and safe rendering when images are unloaded", () => {
+    const noopCtx = {
+      save() {},
+      restore() {},
+      translate() {},
+      rotate() {},
+      scale() {},
+      beginPath() {},
+      closePath() {},
+      moveTo() {},
+      lineTo() {},
+      bezierCurveTo() {},
+      quadraticCurveTo() {},
+      ellipse() {},
+      arc() {},
+      roundRect() {},
+      rect() {},
+      fill() {},
+      stroke() {},
+      clip() {},
+      fillRect() {},
+      clearRect() {},
+      drawImage() {},
+      fillText() {},
+      setLineDash() {},
+      createLinearGradient() {
+        return { addColorStop() {} };
+      },
+    };
+    const fakeDocument = {
+      createElement() {
+        return {
+          width: 0,
+          height: 0,
+          getContext() {
+            return noopCtx;
+          },
+        };
+      },
+    };
+    class UnloadedImage {
+      complete = false;
+      naturalWidth = 0;
+      naturalHeight = 0;
+      src = "";
+      addEventListener() {}
+    }
+
+    const sandbox: Record<string, unknown> = {
+      window: {},
+      document: fakeDocument,
+      Image: UnloadedImage,
+    };
+    sandbox.globalThis = sandbox;
+    for (const file of ["nutritionData.js", "recipesData.js", "artEngine.js"]) {
+      const src = readFileSync(join(process.cwd(), "public/kebun-gizi", file), "utf8");
+      vm.runInNewContext(src, sandbox, { filename: file });
+    }
+    const kg = sandbox.KebunGizi as any;
+    const art = kg.ArtEngine;
+    expect(art).toBeDefined();
+    expect(art.ART_KEYS).toHaveLength(53);
+    expect(art.DISH_KEYS).toHaveLength(32);
+
+    const artDir = join(process.cwd(), "public/kebun-gizi/assets/art");
+    for (const key of Object.values(art.PAKAI) as string[]) {
+      expect(existsSync(join(artDir, `${key}.webp`))).toBe(true);
+    }
+
+    for (const nonWebp of [
+      "daging", "kepiting", "kluwek", "pala", "rotan", "singkong", "tauge", "tempoyak", "ubi",
+    ]) {
+      expect(Array.isArray(art.BAHAN[nonWebp])).toBe(true);
+    }
+
+    // Review Focus #2: calling drawIngredient / drawDish while images have naturalWidth === 0 must not throw
+    expect(() => art.drawIngredient(noopCtx, "bayam", 100, 100, 1, 0)).not.toThrow();
+    expect(() => art.drawIngredient(noopCtx, "daging", 100, 100, 1, 0)).not.toThrow();
+    expect(() => art.drawDish(noopCtx, kg.RECIPE_MAP.bening, 150, 150, 296, 296, 1)).not.toThrow();
+  });
 });
