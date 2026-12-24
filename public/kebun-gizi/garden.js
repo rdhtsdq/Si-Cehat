@@ -90,6 +90,12 @@
     ctx.fillRect(x, y - 1, 1, 1);
   }
 
+  function squircleDist(x, y, cx, cy, rx, ry, power = 3.6) {
+    const dx = Math.abs(x - cx) / rx;
+    const dy = Math.abs(y - cy) / ry;
+    return Math.pow(dx, power) + Math.pow(dy, power);
+  }
+
   function drawStaticBackground() {
     const { canvas, ctx } = makeOffscreen(LOGICAL_W, LOGICAL_H);
 
@@ -243,50 +249,46 @@
       ctx.fillRect(sx + 2, sy + 1, sw - 6, 1);
     }
 
-    // Raised 2.5D perimeter wooden garden frame around 4x3 grid
-    const fx = GRID_X0 - 10;
-    const fy = GRID_Y0 - 9;
-    const fw = GRID_TOTAL_W + 20; // 266
-    const fh = GRID_TOTAL_H + 18; // 136
-
-    // Outer frame ground shadow
-    ctx.fillStyle = 'rgba(43, 27, 18, 0.26)';
-    ctx.fillRect(fx + 2, fy + fh, fw - 2, 4);
-
-    // Rich fertile inner bed lawn
-    ctx.fillStyle = '#88cf63';
-    ctx.fillRect(fx, fy, fw, fh);
-    ctx.fillStyle = '#7bbf56';
-    for (let gx = fx + 6; gx < fx + fw - 6; gx += 16) {
-      for (let gy = fy + 6; gy < fy + fh - 6; gy += 14) {
-        ctx.fillRect(gx, gy, 2, 1);
-      }
-    }
-
-    // Fence rails with top highlight & lower shadow lip (opening gap at center bottom for stone path)
+    // Squircle-shaped fertile meadow garden clearing + curved perimeter wooden fence
+    const fx = GRID_X0 - 12;
+    const fy = GRID_Y0 - 10;
+    const fw = GRID_TOTAL_W + 24; // 270
+    const fh = GRID_TOTAL_H + 20; // 138
+    const fcx = fx + fw / 2;
+    const fcy = fy + fh / 2;
+    const frx = fw / 2;
+    const fry = fh / 2;
     const gateLeft = Math.floor(LOGICAL_W / 2) - 18;
     const gateRight = Math.floor(LOGICAL_W / 2) + 18;
 
-    // Top, left, right rails
-    ctx.fillStyle = '#8f5226';
-    ctx.fillRect(fx, fy, fw, 5);
-    ctx.fillRect(fx, fy, 5, fh);
-    ctx.fillRect(fx + fw - 5, fy, 5, fh);
-    ctx.fillStyle = '#e0a263';
-    ctx.fillRect(fx + 1, fy + 1, fw - 2, 2);
-    ctx.fillRect(fx + 1, fy + 1, 2, fh - 2);
-    ctx.fillRect(fx + fw - 4, fy + 1, 2, fh - 2);
+    for (let y = fy - 2; y <= fy + fh + 4; y++) {
+      for (let x = fx - 2; x <= fx + fw + 2; x++) {
+        const d = squircleDist(x, y, fcx, fcy, frx, fry, 4.6);
+        const isGateGap = y > fcy + fry * 0.72 && x > gateLeft && x < gateRight;
 
-    // Bottom rails split around gate opening
-    ctx.fillStyle = '#8f5226';
-    ctx.fillRect(fx, fy + fh - 5, gateLeft - fx, 5);
-    ctx.fillRect(gateRight, fy + fh - 5, fx + fw - gateRight, 5);
-    ctx.fillStyle = '#e0a263';
-    ctx.fillRect(fx + 1, fy + fh - 4, gateLeft - fx - 1, 2);
-    ctx.fillRect(gateRight, fy + fh - 4, fx + fw - gateRight - 1, 2);
+        if (d <= 1.0) {
+          if (d >= 0.86 && !isGateGap) {
+            // Wooden fence rail hugging the squircle perimeter
+            const isTop = y < fcy && d < 0.93;
+            ctx.fillStyle = isTop ? '#e0a263' : d > 0.95 ? '#6e3d19' : '#9e5d2a';
+            ctx.fillRect(x, y, 1, 1);
+          } else {
+            // Fertile soft green lawn inside squircle garden
+            const speck = x % 14 === 4 && y % 12 === 4;
+            ctx.fillStyle = speck ? '#7bbf56' : '#88cf63';
+            ctx.fillRect(x, y, 1, 1);
+          }
+        } else if (d <= 1.05 && y > fcy) {
+          ctx.fillStyle = 'rgba(43, 27, 18, 0.22)';
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    }
 
-    // Fence posts + gate posts with light caps
-    const drawPost = (px, py) => {
+    // Fence posts seated directly along the squircle rail contour & gate opening
+    const drawPost = (cxp, cyp) => {
+      const px = Math.round(cxp) - 3;
+      const py = Math.round(cyp) - 5;
       ctx.fillStyle = '#6e3d19';
       ctx.fillRect(px, py, 6, 9);
       ctx.fillStyle = '#c47c41';
@@ -294,51 +296,125 @@
       ctx.fillStyle = '#f0c28b';
       ctx.fillRect(px + 1, py + 1, 4, 2);
     };
-    for (let px = fx - 1; px <= fx + fw - 5; px += 26) {
-      drawPost(px, fy - 4);
-      if (px < gateLeft - 4 || px > gateRight - 2) {
-        drawPost(px, fy + fh - 6);
+    const rTarget = Math.pow(0.93, 4.6);
+    const yOnCurve = (xPos) => {
+      const rem = rTarget - Math.pow(Math.abs(xPos - fcx) / frx, 4.6);
+      return rem > 0 ? fry * Math.pow(rem, 1 / 4.6) : 0;
+    };
+    const xOnCurve = (yPos) => {
+      const rem = rTarget - Math.pow(Math.abs(yPos - fcy) / fry, 4.6);
+      return rem > 0 ? frx * Math.pow(rem, 1 / 4.6) : 0;
+    };
+    for (let px = fx + 18; px <= fx + fw - 18; px += 28) {
+      const dy = yOnCurve(px);
+      drawPost(px, fcy - dy);
+      if (px < gateLeft - 6 || px > gateRight + 6) {
+        drawPost(px, fcy + dy);
       }
     }
-    drawPost(gateLeft - 4, fy + fh - 7);
-    drawPost(gateRight - 2, fy + fh - 7);
+    for (const sy of [fcy - 22, fcy + 16]) {
+      const dx = xOnCurve(sy);
+      drawPost(fcx - dx, sy);
+      drawPost(fcx + dx, sy);
+    }
+    drawPost(gateLeft - 2, fcy + yOnCurve(gateLeft - 2));
+    drawPost(gateRight + 2, fcy + yOnCurve(gateRight + 2));
 
     return canvas;
   }
 
   function buildSoilTile(watered) {
     const { canvas, ctx } = makeOffscreen(PLOT_W, PLOT_H);
+    const cx = (PLOT_W - 1) / 2;
+    const cy = (PLOT_H - 2) / 2;
+    const rx = (PLOT_W - 2) / 2;
+    const ry = (PLOT_H - 3) / 2;
 
-    // Raised wooden planter rim around each plot
-    ctx.fillStyle = watered ? '#452610' : '#734420';
-    ctx.fillRect(0, 0, PLOT_W, PLOT_H);
-    ctx.fillStyle = watered ? '#5e3619' : '#965d2e';
-    ctx.fillRect(1, 1, PLOT_W - 2, 2);
+    // Track bottom-most pixel per column to draw an organic shadow hugging the squircle
+    const maxYByX = new Array(PLOT_W).fill(-1);
 
-    // Base soil surface
-    ctx.fillStyle = watered ? '#693c1c' : '#bd824b';
-    ctx.fillRect(2, 3, PLOT_W - 4, PLOT_H - 5);
+    for (let y = 0; y < PLOT_H - 1; y++) {
+      for (let x = 0; x < PLOT_W; x++) {
+        const d = squircleDist(x, y, cx, cy, rx, ry, 3.2);
+        if (d > 1.0) continue;
+        if (y > maxYByX[x]) maxYByX[x] = y;
 
-    // Soft top-edge inner depth bevel
-    ctx.fillStyle = watered ? '#522c12' : '#9e6533';
-    ctx.fillRect(2, 3, PLOT_W - 4, 2);
+        let col;
+        if (d > 0.87) {
+          // Crisp dark outer edge of squircle planter bed
+          col = watered ? '#361c0b' : '#5e3416';
+        } else if (d > 0.74) {
+          // Sculpted curved wooden/earth rim with sunlit top arc
+          const topLight = y < cy;
+          if (watered) {
+            col = topLight ? '#693d1f' : '#4a2811';
+          } else {
+            col = topLight ? '#b87a42' : '#7c4c24';
+          }
+        } else if (d > 0.62 && y < cy) {
+          // Soft inner recessed soil bevel along upper curve
+          col = watered ? '#522c12' : '#9e6533';
+        } else {
+          // Base fertile soil inside squircle
+          col = watered ? '#693c1c' : '#bd824b';
 
-    // Horizontal tilled soil furrows with sunlit ridges
-    for (let y = 9; y < PLOT_H - 5; y += 7) {
-      ctx.fillStyle = watered ? '#4d2911' : '#9c6232';
-      ctx.fillRect(4, y, PLOT_W - 8, 2);
-      ctx.fillStyle = watered ? '#7d4a26' : '#cf955e';
-      ctx.fillRect(5, y - 1, PLOT_W - 10, 1);
+          // Tilted organic furrows neatly inside inner zone
+          const onFurrow = (y === 9 || y === 16 || y === 23) && d < 0.58;
+          const onRidge = (y === 8 || y === 15 || y === 22) && d < 0.55;
+          if (onFurrow) {
+            col = watered ? '#4d2911' : '#9c6232';
+          } else if (onRidge) {
+            col = watered ? '#7d4a26' : '#cf955e';
+          }
+        }
+
+        ctx.fillStyle = col;
+        ctx.fillRect(x, y, 1, 1);
+      }
     }
 
-    // Pebbles & hydrated highlight droplets
+    // Soft drop shadow hugging the squircle bottom edge
+    ctx.fillStyle = 'rgba(43, 27, 18, 0.24)';
+    for (let x = 2; x < PLOT_W - 2; x++) {
+      if (maxYByX[x] >= 0) {
+        ctx.fillRect(x, Math.min(PLOT_H - 1, maxYByX[x] + 1), 1, 1);
+      }
+    }
+
+    // Soil crumbles / hydrated blue droplets safely inside inner curve
     const specks = [
-      [7, 6], [19, 12], [33, 6], [44, 13],
-      [11, 20], [26, 26], [39, 20], [47, 27],
+      [11, 7], [21, 12], [35, 7], [42, 13],
+      [13, 20], [26, 25], [38, 20], [43, 24],
     ];
     ctx.fillStyle = watered ? '#7fbde8' : '#e0aa72';
     for (const [sx, sy] of specks) {
-      ctx.fillRect(sx, sy, watered ? 2 : 2, 1);
+      ctx.fillRect(sx, sy, 2, 1);
+    }
+    return canvas;
+  }
+
+  function buildHoverSquircle() {
+    const { canvas, ctx } = makeOffscreen(PLOT_W, PLOT_H);
+    const cx = (PLOT_W - 1) / 2;
+    const cy = (PLOT_H - 2) / 2;
+    const rx = (PLOT_W - 2) / 2;
+    const ry = (PLOT_H - 3) / 2;
+
+    for (let y = 0; y < PLOT_H - 1; y++) {
+      for (let x = 0; x < PLOT_W; x++) {
+        const d = squircleDist(x, y, cx, cy, rx, ry, 3.2);
+        if (d <= 0.78) {
+          ctx.fillStyle = 'rgba(255, 240, 175, 0.22)';
+          ctx.fillRect(x, y, 1, 1);
+        } else if (d > 0.84 && d <= 1.04) {
+          const inCornerZone =
+            Math.abs(x - cx) > rx * 0.45 && Math.abs(y - cy) > ry * 0.35;
+          if (inCornerZone) {
+            ctx.fillStyle = '#ffe58f';
+            ctx.fillRect(x, y, 1, 1);
+          }
+        }
+      }
     }
     return canvas;
   }
@@ -355,6 +431,7 @@
       this.bgCanvas = drawStaticBackground();
       this.drySoil = buildSoilTile(false);
       this.wetSoil = buildSoilTile(true);
+      this.hoverOverlay = buildHoverSquircle();
 
       this.clouds = [
         { x: 112, y: 14, w: 38, speed: 2.0 },
@@ -525,19 +602,9 @@
         const soil = plot.watered ? this.wetSoil : this.drySoil;
         ctx.drawImage(soil, rect.x, rect.y);
 
-        // Hover highlight
+        // Hover highlight following squircle curve
         if (i === this.hoveredPlot) {
-          ctx.fillStyle = 'rgba(255, 240, 175, 0.22)';
-          ctx.fillRect(rect.x + 2, rect.y + 3, rect.w - 4, rect.h - 5);
-          ctx.fillStyle = '#ffe58f';
-          ctx.fillRect(rect.x, rect.y, 6, 2);
-          ctx.fillRect(rect.x, rect.y, 2, 6);
-          ctx.fillRect(rect.x + rect.w - 6, rect.y, 6, 2);
-          ctx.fillRect(rect.x + rect.w - 2, rect.y, 2, 6);
-          ctx.fillRect(rect.x, rect.y + rect.h - 2, 6, 2);
-          ctx.fillRect(rect.x, rect.y + rect.h - 6, 2, 6);
-          ctx.fillRect(rect.x + rect.w - 6, rect.y + rect.h - 2, 6, 2);
-          ctx.fillRect(rect.x + rect.w - 2, rect.y + rect.h - 6, 2, 6);
+          ctx.drawImage(this.hoverOverlay, rect.x, rect.y);
         }
 
         if (plot.vegId) {
