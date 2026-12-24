@@ -25,6 +25,16 @@ interface Vegetable {
   tip: string;
 }
 
+function loadKebunGiziModules(files: string[]): Record<string, unknown> {
+  const sandbox: Record<string, unknown> = { window: {} };
+  sandbox.globalThis = sandbox;
+  for (const file of files) {
+    const src = readFileSync(join(process.cwd(), "public/kebun-gizi", file), "utf8");
+    vm.runInNewContext(src, sandbox, { filename: file });
+  }
+  return sandbox.KebunGizi as Record<string, unknown>;
+}
+
 function loadKebunGiziData(): {
   GARDEN_CROPS: Vegetable[];
   VEGETABLES: Vegetable[];
@@ -32,14 +42,7 @@ function loadKebunGiziData(): {
   QUIZ_QUESTIONS: QuizQuestion[];
   generatePlateMission: (prev?: string[]) => string[];
 } {
-  const src = readFileSync(
-    join(process.cwd(), "public/kebun-gizi/nutritionData.js"),
-    "utf8",
-  );
-  const sandbox: Record<string, unknown> = { window: {} };
-  sandbox.globalThis = sandbox;
-  vm.runInNewContext(src, sandbox, { filename: "nutritionData.js" });
-  return sandbox.KebunGizi as {
+  return loadKebunGiziModules(["nutritionData.js"]) as {
     GARDEN_CROPS: Vegetable[];
     VEGETABLES: Vegetable[];
     VEGETABLE_MAP: Record<string, Vegetable>;
@@ -165,5 +168,127 @@ describe("Kebun Gizi Pixel static assets & nutrition data", () => {
       expect(existsSync(filePath)).toBe(true);
       expect(statSync(filePath).size).toBeGreaterThan(1000);
     }
+  });
+
+  it("defines all 31 Dapur Nusantara recipes, 51 ingredients, and 100% garden-crop compatibility", () => {
+    const kg = loadKebunGiziModules(["nutritionData.js", "recipesData.js"]) as any;
+    expect(kg.RECIPES).toHaveLength(31);
+    expect(kg.INGREDIENTS).toHaveLength(51);
+
+    const dishDir = join(process.cwd(), "public/kebun-gizi/assets/dishes");
+    const usedInRecipes = new Set<string>();
+
+    for (const recipe of kg.RECIPES) {
+      expect(recipe.desk.length).toBeGreaterThan(10);
+      expect(existsSync(join(dishDir, `${recipe.dishArtKey}.webp`))).toBe(true);
+      const reqs: string[] = kg.getRecipeRequiredIngredients(recipe);
+      expect(reqs.length).toBeGreaterThanOrEqual(4);
+      for (const ingId of reqs) {
+        expect(kg.INGREDIENT_MAP[ingId]).toBeDefined();
+        usedInRecipes.add(ingId);
+      }
+    }
+
+    for (const crop of kg.GARDEN_CROPS) {
+      expect(usedInRecipes.has(crop.id)).toBe(true);
+      const ing = kg.INGREDIENT_MAP[crop.id];
+      expect(ing.plantable).toBe(true);
+      expect(ing.sellPrice).toBe(crop.sellPrice);
+      expect(ing.buyPrice).toBe(crop.buyPrice);
+    }
+  });
+
+  it("enforces economy invariants for selling, buying, batch recipe shopping, and atomic cooking consumption", () => {
+    const kg = loadKebunGiziModules(["nutritionData.js", "recipesData.js"]) as any;
+    const state = {
+      coins: 30,
+      inventory: { bayam: 2, jagung: 1, wortel: 1 },
+    };
+
+    // Invalid sell rejected
+    expect(kg.sellCrop(state, "bayam", 0).ok).toBe(false);
+    expect(kg.sellCrop(state, "bayam", 5).ok).toBe(false);
+    expect(kg.sellCrop(state, "ayam", 1).ok).toBe(false);
+    expect(state.coins).toBe(30);
+    expect(state.inventory.bayam).toBe(2);
+
+    // Valid sell adds coins & reduces stock
+    const sold = kg.sellCrop(state, "bayam", 1);
+    expect(sold.ok).toBe(true);
+    expect(sold.earnedCoins).toBe(kg.VEGETABLE_MAP.bayam.sellPrice);
+    expect(state.inventory.bayam).toBe(1);
+    expect(state.coins).toBe(30 + kg.VEGETABLE_MAP.bayam.sellPrice);
+
+    // Invalid buy rejected without mutating coins/inventory
+    expect(kg.buyIngredient(state, "daging", 0).ok).toBe(false);
+    expect(kg.buyIngredient(state, "daging", 10).ok).toBe(false);
+    expect(state.inventory.daging ?? 0).toBe(0);
+
+    // Sayur Bening Bayam needs: bayam, jagung, wortel, bawang, salam, jahe
+    // Already have bayam, jagung, wortel -> missing bawang (25), salam (16), jahe (26) = 67 coins
+    const bening = kg.RECIPE_MAP.bening;
+    expect(kg.canCookRecipe(bening, state.inventory)).toBe(false);
+    const missing = kg.getMissingIngredients(bening, state.inventory);
+    expect(missing.map((m: any) => m.id)).toEqual(["bawang", "salam", "jahe"]);
+
+    // Atomic batch purchase fails cleanly when coins insufficient
+    const coinsBefore = state.coins;
+    const failBatch = kg.buyMissingForRecipe(state, "bening");
+    expect(failBatch.ok).toBe(false);
+    expect(failBatch.reason).toBe("insufficient_coins");
+    expect(state.coins).toBe(coinsBefore);
+    expect(state.inventory.bawang ?? 0).toBe(0);
+
+    // Give enough coins and buy batch
+    state.coins = 100;
+    const okBatch = kg.buyMissingForRecipe(state, "bening");
+    expect(okBatch.ok).toBe(true);
+    expect(okBatch.boughtIds).toEqual(["bawang", "salam", "jahe"]);
+    expect(state.coins).toBe(100 - okBatch.spentCoins);
+    expect(kg.canCookRecipe(bening, state.inventory)).toBe(true);
+
+    // Consume on cooking completion decrements each required ingredient by 1
+    const consumed = kg.consumeRecipeIngredients(state, "bening");
+    expect(consumed.ok).toBe(true);
+    for (const id of kg.getRecipeRequiredIngredients(bening)) {
+      expect(state.inventory[id]).toBe(0);
+    }
+
+    // Second consume fails cleanly and never goes negative
+    const secondConsume = kg.consumeRecipeIngredients(state, "bening");
+    expect(secondConsume.ok).toBe(false);
+    for (const id of kg.getRecipeRequiredIngredients(bening)) {
+      expect(state.inventory[id]).toBe(0);
+    }
+  });
+
+  it("safely migrates legacy kebun-gizi-pixel-v1 state dropping removed crop IDs", () => {
+    const kg = loadKebunGiziModules(["nutritionData.js", "recipesData.js"]) as any;
+    const legacyV1 = {
+      points: 185,
+      harvestedIds: ["wortel", "brokoli", "bayam", "paprika"],
+      missionIds: ["brokoli", "terong", "wortel"],
+      missionCompletedIds: ["brokoli", "wortel"],
+      plots: [
+        { vegId: "wortel", stage: 3, watered: true, growTimer: 0 },
+        { vegId: "brokoli", stage: 2, watered: true, growTimer: 1.5 },
+        { vegId: "bayam", stage: 1, watered: false, growTimer: 0 },
+      ],
+    };
+
+    const migrated = kg.migrateState(null, legacyV1);
+    expect(migrated.points).toBe(185);
+    expect(migrated.coins).toBe(30);
+    expect(migrated.harvestedIds).toEqual(["wortel", "bayam"]);
+    expect(migrated.plots).toHaveLength(12);
+    expect(migrated.plots[0].vegId).toBe("wortel");
+    expect(migrated.plots[1].vegId).toBeNull();
+    expect(migrated.plots[2].vegId).toBe("bayam");
+    expect(migrated.missionIds).toHaveLength(3);
+    for (const id of migrated.missionIds) {
+      expect(kg.VEGETABLE_MAP[id]).toBeDefined();
+    }
+    expect(migrated.inventory).toEqual({});
+    expect(migrated.recipeStars).toEqual({});
   });
 });
