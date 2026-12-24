@@ -64,6 +64,7 @@ describe("Kebun Gizi Pixel static assets & nutrition data", () => {
       "sprites.js",
       "garden.js",
       "market.js",
+      "kitchen.js",
       "main.js",
     ]) {
       expect(existsSync(join(dir, file))).toBe(true);
@@ -81,6 +82,7 @@ describe("Kebun Gizi Pixel static assets & nutrition data", () => {
       "sprites.js",
       "garden.js",
       "market.js",
+      "kitchen.js",
       "main.js",
     ]) {
       const code = readFileSync(join(dir, jsFile), "utf8");
