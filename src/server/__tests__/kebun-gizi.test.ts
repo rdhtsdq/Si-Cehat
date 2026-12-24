@@ -533,4 +533,75 @@ describe("Kebun Gizi Pixel static assets & nutrition data", () => {
 
     expect(css.includes("touch-action: none")).toBe(true);
   });
+
+  it("preserves mobile canvas aspect ratios without vertical stretch and keeps Sajikan above the fold", () => {
+    const css = readFileSync(join(process.cwd(), "public/kebun-gizi/style.css"), "utf8");
+    expect(css.includes("container-type: size")).toBe(true);
+    expect(css.includes("min(100cqw, calc(100cqh * 360 / 420))")).toBe(true);
+    expect(css.includes("min(100cqw, calc(100cqh * 3 / 4))")).toBe(true);
+  });
+
+  it("ignores secondary multi-touch pointer events during active KitchenController gestures", () => {
+    const noopCtx = {
+      save() {}, restore() {}, translate() {}, rotate() {}, scale() {},
+      beginPath() {}, closePath() {}, moveTo() {}, lineTo() {},
+      bezierCurveTo() {}, quadraticCurveTo() {}, ellipse() {}, arc() {},
+      roundRect() {}, rect() {}, fill() {}, stroke() {}, clip() {},
+      fillRect() {}, clearRect() {}, drawImage() {}, fillText() {},
+      setLineDash() {}, createLinearGradient() { return { addColorStop() {} }; },
+    };
+    const fakeCanvas: any = {
+      width: 720,
+      height: 960,
+      getContext: () => noopCtx,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 360, height: 480 }),
+      setPointerCapture() {},
+    };
+    const fakeBtn = { hidden: true, textContent: "", addEventListener() {} };
+    const fakeContainer: any = {
+      innerHTML: "",
+      querySelector(sel: string) {
+        if (sel === "#dapur-canvas") return fakeCanvas;
+        if (sel === "#cook-saji" || sel === "#cook-exit") return fakeBtn;
+        return { innerHTML: "", textContent: "" };
+      },
+    };
+    const sandbox: Record<string, unknown> = {
+      window: {},
+      document: { createElement: () => ({ width: 0, height: 0, getContext: () => noopCtx }) },
+      Image: class { complete = false; naturalWidth = 0; naturalHeight = 0; src = ""; },
+      performance: { now: () => 1000 },
+    };
+    sandbox.globalThis = sandbox;
+    for (const file of ["nutritionData.js", "recipesData.js", "artEngine.js", "audio.js", "kitchen.js"]) {
+      const src = readFileSync(join(process.cwd(), "public/kebun-gizi", file), "utf8");
+      vm.runInNewContext(src, sandbox, { filename: file });
+    }
+    const kg = sandbox.KebunGizi as any;
+    const state = {
+      coins: 50,
+      points: 0,
+      inventory: { bayam: 1, jagung: 1, wortel: 1, bawang: 1, salam: 1, jahe: 1 },
+      recipeStars: {},
+    };
+    const kitchen = new kg.KitchenController(fakeContainer, { getState: () => state });
+    kitchen.startCooking("bening");
+    // Advance directly to iris step (step index 1) so pointer drag stays active
+    kitchen.G.i = 1;
+    kitchen._startStep();
+
+    fakeCanvas.onpointerdown({ pointerId: 1, clientX: 100, clientY: 200, preventDefault() {} });
+    expect(kitchen.tekan).toBe(true);
+    expect(kitchen.activePointerId).toBe(1);
+
+    // Secondary finger lifting must NOT cancel the primary pointer gesture
+    fakeCanvas.onpointerup({ pointerId: 2 });
+    expect(kitchen.tekan).toBe(true);
+    expect(kitchen.activePointerId).toBe(1);
+
+    // Primary finger lifting DOES release the gesture
+    fakeCanvas.onpointerup({ pointerId: 1 });
+    expect(kitchen.tekan).toBe(false);
+    expect(kitchen.activePointerId).toBeNull();
+  });
 });

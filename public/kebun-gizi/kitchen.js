@@ -101,6 +101,7 @@
       this.G = null;
       this.S = null;
       this.tekan = false;
+      this.activePointerId = null;
       this.last = null;
       this.sajiLocked = false;
       this.stepAdvanceTimer = null;
@@ -155,6 +156,7 @@
       this.G = null;
       this.S = null;
       this.tekan = false;
+      this.activePointerId = null;
       this.sajiLocked = false;
       this.mode = 'menu';
       this._setCookingMode(false);
@@ -705,6 +707,9 @@
 
       cv.onpointerdown = (e) => {
         if (!this.G || !this.S || this.S.selesai) return;
+        if (this.tekan && this.activePointerId !== null && this.activePointerId !== e.pointerId) {
+          return;
+        }
         e.preventDefault();
         if (typeof cv.setPointerCapture === 'function') {
           try {
@@ -712,6 +717,7 @@
           } catch {}
         }
         this.tekan = true;
+        this.activePointerId = e.pointerId;
         const [x, y] = pos(e);
         this.last = [x, y];
         const S = this.S;
@@ -774,6 +780,7 @@
 
       cv.onpointermove = (e) => {
         if (!this.tekan || !this.G || !this.S || this.S.selesai) return;
+        if (this.activePointerId !== null && e.pointerId !== this.activePointerId) return;
         const [x, y] = pos(e);
         const [px, py] = this.last || [x, y];
         const S = this.S;
@@ -830,8 +837,17 @@
         this.last = [x, y];
       };
 
-      const onUp = () => {
+      const onUp = (e) => {
+        if (
+          e &&
+          this.activePointerId !== null &&
+          typeof e.pointerId !== 'undefined' &&
+          e.pointerId !== this.activePointerId
+        ) {
+          return;
+        }
         this.tekan = false;
+        this.activePointerId = null;
         if (!this.G || !this.S) return;
         const S = this.S;
         if (S.t === 'iris') S.jejak = {};

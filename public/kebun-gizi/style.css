@@ -303,6 +303,7 @@ body {
 .garden-canvas-wrap {
   flex: 1 1 auto;
   min-height: 0;
+  container-type: size;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -311,11 +312,11 @@ body {
 }
 
 #garden-canvas {
+  width: min(100cqw, calc(100cqh * 360 / 420));
+  height: auto;
   max-width: 100%;
   max-height: 100%;
   aspect-ratio: 360 / 420;
-  width: auto;
-  height: 100%;
   display: block;
   border-radius: 14px;
   touch-action: none;
@@ -931,19 +932,26 @@ body {
   display: none;
 }
 
+.app-shell.cooking-active #view-dapur {
+  overflow: hidden;
+}
+
 .cook-stage-wrap {
-  padding: 8px 10px max(12px, env(safe-area-inset-bottom));
+  padding: 6px 10px max(10px, env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  min-height: 100%;
+  gap: 6px;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .cook-hud {
+  flex: 0 0 auto;
   background: var(--paper);
   border: 2px solid #e8cf86;
   border-radius: 16px;
-  padding: 8px 10px;
+  padding: 7px 10px;
 }
 
 .cook-hud-top {
@@ -984,7 +992,7 @@ body {
 
 .cook-hud h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: 15px;
   color: var(--terracotta);
 }
 
@@ -993,18 +1001,25 @@ body {
   font-size: 12px;
   font-weight: 700;
   color: var(--ink);
-  min-height: 2.2em;
+  min-height: 2em;
 }
 
 .cook-canvas-box {
+  flex: 1 1 auto;
+  min-height: 0;
   width: 100%;
+  container-type: size;
   display: flex;
+  align-items: center;
   justify-content: center;
+  overflow: hidden;
 }
 
 #dapur-canvas {
-  width: 100%;
-  max-width: 440px;
+  width: min(100cqw, calc(100cqh * 3 / 4));
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
   aspect-ratio: 3 / 4;
   display: block;
   border-radius: 16px;
@@ -1016,6 +1031,7 @@ body {
 }
 
 .cook-actions {
+  flex: 0 0 auto;
   display: flex;
   justify-content: center;
 }
