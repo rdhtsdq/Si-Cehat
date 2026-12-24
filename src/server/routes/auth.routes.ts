@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { eq, or, sql } from "drizzle-orm";
 import { drizzleDb } from "../db";
@@ -11,6 +11,7 @@ import {
 } from "../middleware/auth";
 import { hashPassword, verifyPassword } from "../utils/password";
 import { createNotification } from "../services/notifications";
+import { deleteGuardianAccount } from "../services/account-deletion";
 
 export const authRoutes = new Hono();
 
@@ -30,6 +31,101 @@ const loginSchema = z.object({
   phone: z.string().trim().optional(),
   password: z.string().min(1, "Kata sandi wajib diisi"),
 });
+
+export const deleteAccountSchema = z.object({
+  password: z
+    .string()
+    .min(1, "Kata sandi wajib diisi untuk konfirmasi hapus akun."),
+});
+
+export interface DeleteAccountDeps {
+  findGuardianById: (
+    id: string
+  ) => Promise<{ id: string; role: string; passwordHash: string } | null>;
+  verifyPassword: (password: string, hash: string) => Promise<boolean>;
+  deleteGuardianAccount: (id: string) => Promise<boolean>;
+}
+
+const defaultDeleteAccountDeps: DeleteAccountDeps = {
+  async findGuardianById(id) {
+    const [guardian] = await drizzleDb
+      .select({
+        id: guardians.id,
+        role: guardians.role,
+        passwordHash: guardians.passwordHash,
+      })
+      .from(guardians)
+      .where(eq(guardians.id, id))
+      .limit(1);
+    return guardian ?? null;
+  },
+  verifyPassword,
+  deleteGuardianAccount,
+};
+
+export function createDeleteAccountHandler(
+  deps: DeleteAccountDeps = defaultDeleteAccountDeps
+) {
+  return async (c: Context) => {
+    const session = await getSession(c);
+    if (!session?.user?.id) {
+      return c.json({ error: { message: "Harus login terlebih dahulu." } }, 401);
+    }
+
+    const json = await c.req.json().catch(() => null);
+    const parsed = deleteAccountSchema.safeParse(json);
+    if (!parsed.success) {
+      const errorMsg =
+        parsed.error.issues[0]?.message ||
+        "Kata sandi wajib diisi untuk konfirmasi hapus akun.";
+      return c.json({ error: { message: errorMsg } }, 400);
+    }
+
+    try {
+      const guardian = await deps.findGuardianById(session.user.id);
+      if (!guardian) {
+        return c.json({ error: { message: "Akun tidak ditemukan." } }, 404);
+      }
+
+      if (guardian.role === "ADMIN" || guardian.role === "POSYANDU") {
+        return c.json(
+          {
+            error: {
+              message:
+                "Akun administrator tidak dapat dihapus melalui endpoint ini.",
+            },
+          },
+          403
+        );
+      }
+
+      const validPassword = await deps.verifyPassword(
+        parsed.data.password,
+        guardian.passwordHash
+      );
+      if (!validPassword) {
+        return c.json({ error: { message: "Kata sandi tidak cocok." } }, 401);
+      }
+
+      const deleted = await deps.deleteGuardianAccount(guardian.id);
+      if (!deleted) {
+        return c.json({ error: { message: "Akun tidak ditemukan." } }, 404);
+      }
+
+      clearSessionCookie(c);
+      return c.json({
+        success: true,
+        message: "Akun dan seluruh data terkait berhasil dihapus.",
+      });
+    } catch (error) {
+      console.error("Delete account error:", error);
+      return c.json(
+        { error: { message: "Terjadi kesalahan saat menghapus akun." } },
+        500
+      );
+    }
+  };
+}
 
 authRoutes.post("/register", async (c) => {
   try {
@@ -286,6 +382,8 @@ authRoutes.post("/logout", (c) => {
   clearSessionCookie(c);
   return c.json({ success: true });
 });
+
+authRoutes.delete("/account", createDeleteAccountHandler());
 
 authRoutes.get("/me", async (c) => {
   const session = await getSession(c);

@@ -20,6 +20,7 @@ Endpoint dikelompokkan secara terstruktur berdasarkan peran dan modul:
   - [2.6. GET /api/content - Ambil Konten Misi & Kuis Harian](#26-get-apicontent---ambil-konten-misi--kuis-harian)
 - [3. Role: Parent / Ibu & Manajemen Kesehatan Anak](#3-role-parent--ibu--manajemen-kesehatan-anak)
   - [3.1. POST /api/auth/register - Pendaftaran Akun Ibu](#31-post-apiauthregister---pendaftaran-akun-ibu)
+  - [3.1b. DELETE /api/auth/account - Hapus Akun Ibu](#31b-delete-apiauthaccount---hapus-akun-ibu)
   - [3.2. GET /api/parent/profile - Ambil Data Profil Ibu](#32-get-apiparentprofile---ambil-data-profil-ibu)
   - [3.3. PUT /api/parent/profile - Perbarui Data Profil Ibu](#33-put-apiparentprofile---perbarui-data-profil-ibu)
   - [3.4. GET /api/children - Ambil Daftar Anak](#34-get-apichildren---ambil-daftar-anak)
@@ -252,6 +253,52 @@ const response = await fetch("/api/auth/register", {
     motherName: "Ibu Rina Sasmita",
     phone: "081234567890",
     email: "ibu.rina@example.com",
+    password: "PasswordSehat123!"
+  })
+});
+const data = await response.json();
+```
+
+---
+
+### 3.1b. DELETE `/api/auth/account` - Hapus Akun Ibu
+Menghapus permanen akun orang tua/ibu yang sedang login beserta seluruh data pribadi dan data anak terkait (profil anak, progres harian, diary makanan, pengukuran tumbuh kembang, aktivitas, skrining, pengingat, notifikasi, token perangkat, konsultasi, riwayat chat, dan konten komunitas) dalam satu transaksi database. Data riset anonim (`GameSession` & `AssessmentAttempt`) dilepaskan kaitannya (`null`). Memerlukan konfirmasi kata sandi dan hanya berlaku untuk peran `GUARDIAN`.
+
+#### Request Setting
+| Setting | Value |
+| :--- | :--- |
+| **HTTP Method** | `DELETE` |
+| **Path** | `/api/auth/account` |
+| **Otentikasi** | Guardian Session (Cookie `sicehat_session` atau `Authorization: Bearer <token>`) |
+
+#### Request Body
+| Field | Data Type | Mandatory | Description |
+| :--- | :--- | :--- | :--- |
+| `password` | `String` | Yes | Kata sandi akun saat ini untuk konfirmasi penghapusan. |
+
+#### Response Codes
+- `200 OK`: Akun berhasil dihapus dan cookie sesi dibersihkan (`{ "success": true, "message": "Akun dan seluruh data terkait berhasil dihapus." }`).
+- `400 Bad Request`: Kata sandi konfirmasi tidak diisi.
+- `401 Unauthorized`: Belum login atau kata sandi tidak cocok.
+- `403 Forbidden`: Akun dengan peran `ADMIN` atau `POSYANDU` tidak dapat dihapus melalui endpoint ini.
+- `404 Not Found`: Akun tidak ditemukan.
+
+#### Implementasi: cURL
+```bash
+curl -X DELETE "http://localhost:3000/api/auth/account" \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "password": "PasswordSehat123!"
+  }'
+```
+
+#### Implementasi: JavaScript (fetch)
+```javascript
+const response = await fetch("/api/auth/account", {
+  method: "DELETE",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
     password: "PasswordSehat123!"
   })
 });
