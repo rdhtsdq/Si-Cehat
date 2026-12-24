@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import vm from "node:vm";
 
@@ -103,5 +103,43 @@ describe("Kebun Gizi Pixel static assets & nutrition data", () => {
     const mission = generatePlateMission();
     expect(mission).toHaveLength(3);
     expect(new Set(mission).size).toBe(3);
+  });
+
+  it("includes all 53 Dapur Nusantara art WebP files and 32 dish WebP files", () => {
+    const expectedArtKeys = [
+      "tempe", "rice", "chicken", "fish", "tomato", "egg", "carrot", "corn",
+      "tofu", "spinach", "broccoli", "potato", "milk", "banana", "apple", "strawberry",
+      "s_santan", "s_serai", "s_telurr", "s_lontong", "s_lengkuas", "s_putih",
+      "s_cabai", "s_bawang", "s_kunyit", "s_selada", "s_nanas", "s_kangkung",
+      "s_kacang", "s_kelapa", "s_seledri", "s_kacangpanjang", "s_kemangi",
+      "s_salam", "s_adonan", "s_labu", "s_pepaya", "s_kol", "s_jeruk",
+      "s_pandan", "s_bengkuang", "s_rawit", "s_nasimerah", "s_bumburujak",
+      "s_buncis", "s_asam", "s_jahe", "s_gula", "s_mangga", "s_timun", "s_saus",
+      "sutil", "kunyitmangkuk",
+    ];
+    const expectedDishKeys = [
+      "tempoyak", "betutu", "choipan", "soka", "woku", "bulayak", "sagusep",
+      "rendang", "gulai", "juhu", "cincane", "binte", "gethuk", "pepes",
+      "lilit", "gado", "urap", "asem", "bening", "soto", "papeda", "kolak",
+      "rawon", "piring", "sagupotong", "bubur", "rujak", "tumpeng", "pindang",
+      "palubasa", "bau", "pala",
+    ];
+
+    expect(expectedArtKeys).toHaveLength(53);
+    expect(expectedDishKeys).toHaveLength(32);
+
+    const artDir = join(process.cwd(), "public/kebun-gizi/assets/art");
+    for (const key of expectedArtKeys) {
+      const filePath = join(artDir, `${key}.webp`);
+      expect(existsSync(filePath)).toBe(true);
+      expect(statSync(filePath).size).toBeGreaterThan(1000);
+    }
+
+    const dishDir = join(process.cwd(), "public/kebun-gizi/assets/dishes");
+    for (const key of expectedDishKeys) {
+      const filePath = join(dishDir, `${key}.webp`);
+      expect(existsSync(filePath)).toBe(true);
+      expect(statSync(filePath).size).toBeGreaterThan(1000);
+    }
   });
 });
