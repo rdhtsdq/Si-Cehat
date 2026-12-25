@@ -1,9 +1,12 @@
-// Procedural 16-bit Pixel Art Item & UI Sprites for Buku Cerita Si Cehat
-// Zero external assets: 32x32 volumetric sprites with colored outlines,
-// 4-tone shading (specular, highlight, mid, shadow, bounce rim), and cached canvases.
+// Procedural HD Pixel Art Item & UI Sprites for Buku Cerita Si Cehat
+// Zero external assets: 64x64 volumetric collectible sprites & 32x32 HUD icons
+// with colored outlines, multi-tone shading (specular, highlight, mid, shadow), and cached canvases.
 
 (function (root) {
   'use strict';
+
+  const ITEM_SPRITE_SIZE = 64;
+  const HUD_ICON_SIZE = 32;
 
   function createCanvas(w, h) {
     const c = document.createElement('canvas');
@@ -14,7 +17,7 @@
     return { canvas: c, ctx };
   }
 
-  function makeGrid(w = 32, h = 32) {
+  function makeGrid(w = ITEM_SPRITE_SIZE, h = ITEM_SPRITE_SIZE) {
     return Array.from({ length: h }, () => Array(w).fill(null));
   }
 
@@ -29,10 +32,41 @@
   function fillEllipse(grid, cx, cy, rx, ry, colorFn) {
     const h = grid.length;
     const w = grid[0].length;
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
+    const minY = Math.max(0, Math.floor(cy - ry - 1));
+    const maxY = Math.min(h - 1, Math.ceil(cy + ry + 1));
+    const minX = Math.max(0, Math.floor(cx - rx - 1));
+    const maxX = Math.min(w - 1, Math.ceil(cx + rx + 1));
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
         const dx = (x - cx) / rx;
         const dy = (y - cy) / ry;
+        const d = dx * dx + dy * dy;
+        if (d <= 1.0) {
+          const c = colorFn(x, y, dx, dy, d);
+          if (c) grid[y][x] = c;
+        }
+      }
+    }
+  }
+
+  function fillRotatedEllipse(grid, cx, cy, rx, ry, angle, colorFn) {
+    const h = grid.length;
+    const w = grid[0].length;
+    const cos = Math.cos(-angle);
+    const sin = Math.sin(-angle);
+    const rMax = Math.max(rx, ry) + 1;
+    const minY = Math.max(0, Math.floor(cy - rMax));
+    const maxY = Math.min(h - 1, Math.ceil(cy + rMax));
+    const minX = Math.max(0, Math.floor(cx - rMax));
+    const maxX = Math.min(w - 1, Math.ceil(cx + rMax));
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        const ox = x - cx;
+        const oy = y - cy;
+        const lx = ox * cos - oy * sin;
+        const ly = ox * sin + oy * cos;
+        const dx = lx / rx;
+        const dy = ly / ry;
         const d = dx * dx + dy * dy;
         if (d <= 1.0) {
           const c = colorFn(x, y, dx, dy, d);
@@ -96,9 +130,10 @@
       ctx.save();
       ctx.globalCompositeOperation = 'destination-over';
       ctx.fillStyle = 'rgba(43, 27, 18, 0.22)';
-      const cy = h - 2;
-      for (let y = cy - 1; y <= cy + 1; y++) {
-        const half = y === cy ? 9 : 6;
+      const cy = h - 4;
+      for (let y = cy - 2; y <= cy + 2; y++) {
+        const t = Math.abs(y - cy) / 2.4;
+        const half = Math.max(8, Math.round(18 * (1 - t * t * 0.55)));
         ctx.fillRect(Math.floor(w / 2) - half, y, half * 2, 1);
       }
       ctx.restore();
@@ -108,19 +143,19 @@
 
   function smartOutline(hex) {
     const h = hex.toLowerCase();
-    if (['#ffffff', '#e8f9ff', '#b8f0ff', '#5cc8ff', '#268bd2', '#17669e'].includes(h)) {
+    if (['#ffffff', '#e8f9ff', '#b8f0ff', '#7ad6ff', '#5cc8ff', '#2fa4e7', '#268bd2', '#17669e'].includes(h)) {
       return '#0e3c5c';
     }
-    if (['#8ce878', '#6be062', '#47b849', '#2b8a3e', '#205c30'].includes(h)) {
+    if (['#b8f09c', '#8ce878', '#6be062', '#47b849', '#2b8a3e', '#205c30'].includes(h)) {
       return '#13421e';
     }
-    if (['#fff099', '#ffe052', '#f2b824', '#c98812'].includes(h)) {
+    if (['#fff8cc', '#fff099', '#ffe052', '#ffc947', '#f2b824', '#d99212', '#c98812'].includes(h)) {
       return '#6b3e06';
     }
     if (['#ff9999', '#ff5c5c', '#e62e2e', '#ad1a24', '#ff9838', '#f26d1d'].includes(h)) {
       return '#69121a';
     }
-    if (['#d7a6f7', '#c78ef0', '#a864d4', '#7e36ab', '#571e7d'].includes(h)) {
+    if (['#f0d9ff', '#d7a6f7', '#c78ef0', '#a864d4', '#7e36ab', '#571e7d'].includes(h)) {
       return '#381054';
     }
     if (['#f0c28b', '#d9a066', '#b87a42', '#8f5526', '#6b3b16'].includes(h)) {
@@ -133,393 +168,595 @@
   }
 
   // ==========================================
-  // 8 STORY COLLECTIBLE SPRITES (32x32)
+  // 8 STORY COLLECTIBLE SPRITES (64x64)
   // ==========================================
 
-  // 1. Botol Air Wangi (Crystal tritan bottle + lemon slice + mint leaf + honey cap)
+  // 1. Botol Air Wangi (Crystal tritan bottle + segmented lemon wheel + mint leaves + ribbed honey cap)
   function buildBotolAir() {
     const g = makeGrid();
-    const B_H = '#e8f9ff', B_L = '#7ad6ff', B_M = '#2fa4e7', B_D = '#17669e';
+    const B_S = '#ffffff', B_H = '#e8f9ff', B_L = '#7ad6ff', B_M = '#2fa4e7', B_D = '#17669e';
     const C_H = '#fff099', C_M = '#ffc947', C_D = '#c98812';
 
-    // Golden screw cap (y: 3..7)
-    fillRectGrid(g, 12, 3, 8, 4, (x, y) => {
-      if (y === 3 || x < 14) return C_H;
-      if (x > 18 || y === 6) return C_D;
-      return C_M;
+    // Golden ribbed screw cap (y: 6..13)
+    fillRectGrid(g, 24, 6, 16, 8, (x, y) => {
+      if (y === 6 || x < 28) return C_H;
+      if (y === 13 || x > 36) return C_D;
+      return x % 3 === 0 ? C_D : C_M;
     });
-    // Bottle neck collar
-    fillRectGrid(g, 13, 7, 6, 2, (x) => (x < 16 ? '#ffffff' : B_L));
+    // Translucent bottle neck collar
+    fillRectGrid(g, 26, 14, 12, 4, (x, y) => (y === 14 ? B_S : x < 31 ? B_H : B_L));
 
-    // Rounded bottle shoulders & sculpted cylinder (y: 9..28)
-    for (let y = 9; y <= 28; y++) {
-      const shoulder = y < 12 ? (12 - y) * 1.1 : 0;
-      const bottom = y > 26 ? (y - 26) * 1.0 : 0;
-      const halfW = 6.2 - shoulder - bottom;
-      const x0 = Math.round(16 - halfW);
-      const x1 = Math.round(16 + halfW);
+    // Rounded bottle shoulders & sculpted cylinder (y: 18..56)
+    for (let y = 18; y <= 56; y++) {
+      const shoulder = y < 25 ? (25 - y) * 1.05 : 0;
+      const bottom = y > 52 ? (y - 52) * 1.15 : 0;
+      const halfW = 13.0 - shoulder - bottom;
+      const x0 = Math.round(32 - halfW);
+      const x1 = Math.round(32 + halfW);
       for (let x = x0; x <= x1; x++) {
-        const rel = (x - 16) / Math.max(1, halfW);
+        const rel = (x - 32) / Math.max(1, halfW);
         let col = B_M;
-        if (y <= 11) col = rel < 0 ? B_H : B_L; // air pocket at top
-        else if (rel < -0.35) col = B_L;
-        else if (rel > 0.45 || y > 26) col = B_D;
+        if (y <= 24) col = rel < 0 ? B_H : B_L; // crystal air gap at top
+        else if (y === 25) col = B_S; // water surface meniscus
+        else if (rel < -0.38) col = B_L;
+        else if (rel > 0.45 || y > 52) col = B_D;
         g[y][x] = col;
       }
     }
 
-    // Floating sunlit lemon slice inside bottle (center-left)
-    fillEllipse(g, 15, 19, 3.2, 3.2, (_, __, ___, ____, d) =>
-      d > 0.65 ? C_M : '#fff099',
-    );
-    setPx(g, 15, 19, C_D);
+    // Floating sunlit lemon wheel inside bottle with visible citrus wedges
+    fillEllipse(g, 29, 39, 7.2, 7.2, (x, y, dx, dy, d) => {
+      if (d > 0.72) return C_M; // golden rind
+      if (d > 0.56) return '#fff8cc'; // white pith
+      if (d < 0.08) return '#fff8cc'; // center core
+      const angle = Math.atan2(dy, dx);
+      const spoke = Math.abs(Math.sin(angle * 3));
+      if (spoke < 0.14) return '#fff8cc';
+      return dy < 0 ? '#fff099' : '#ffe052';
+    });
 
-    // Mint leaf beside lemon
-    setPx(g, 18, 16, '#8ce878'); setPx(g, 19, 15, '#6be062');
-    setPx(g, 18, 17, '#47b849'); setPx(g, 19, 16, '#47b849'); setPx(g, 20, 15, '#2b8a3e');
+    // Twin fresh mint leaves beside lemon
+    fillRotatedEllipse(g, 38, 32, 4.6, 2.8, -0.55, (_, __, dx, dy) => {
+      if (Math.abs(dy) < 0.16) return '#b8f09c';
+      return dy < 0 ? '#8ce878' : dx > 0 ? '#2b8a3e' : '#47b849';
+    });
+    fillRotatedEllipse(g, 39, 38, 3.8, 2.2, 0.45, (_, __, ___, dy) => (dy < 0 ? '#6be062' : '#2b8a3e'));
 
-    // Crisp vertical glass specular reflection
-    for (let y = 12; y <= 25; y++) {
-      setPx(g, 11, y, y < 20 ? '#ffffff' : B_H);
+    // Tiny rising air bubbles
+    setPx(g, 34, 48, B_S); setPx(g, 35, 48, B_H);
+    setPx(g, 25, 30, B_S); setPx(g, 38, 45, B_H);
+
+    // Crisp double glass specular reflections on left edge
+    for (let y = 24; y <= 50; y++) {
+      setPx(g, 22, y, y < 40 ? B_S : B_H);
+      setPx(g, 23, y, y < 34 ? B_S : B_H);
     }
 
     applyColoredOutline(g, smartOutline);
     return renderGrid(g);
   }
 
-  // 2. Kaca Pembesar Label (Glossy aqua glass lens + wooden handle + brass rim)
+  // 2. Kaca Pembesar Label (Glossy aqua lens + carved wooden handle + brass rim + micro nutrition bars)
   function buildKacaLabel() {
     const g = makeGrid();
-    const G_H = '#ffffff', G_L = '#b8f0ff', G_M = '#5cc8ff';
-    const R_H = '#fff099', R_M = '#d99212', R_D = '#8f5526';
+    const G_S = '#ffffff', G_H = '#e8f9ff', G_L = '#b8f0ff', G_M = '#5cc8ff';
+    const R_H = '#fff099', R_L = '#ffe052', R_M = '#d99212', R_D = '#8f5526';
     const W_L = '#f0c28b', W_M = '#b87a42', W_D = '#6b3b16';
 
-    // Diagonal wooden handle (bottom-right)
-    for (let i = 0; i <= 8; i++) {
-      const hx = 19 + i;
-      const hy = 19 + i;
-      setPx(g, hx, hy, W_M);
-      setPx(g, hx + 1, hy, W_D);
-      setPx(g, hx, hy - 1, i < 2 ? R_M : W_L);
-      setPx(g, hx - 1, hy, i < 2 ? R_D : W_M);
-    }
-
-    // Thick brass/gold frame ring (cx=13, cy=13, r=8.5)
-    fillEllipse(g, 13, 13, 8.6, 8.6, (_, __, dx, dy, d) => {
-      if (d > 0.56) {
-        if (dx < -0.25 && dy < -0.2) return R_H;
-        if (dx > 0.35 || dy > 0.35) return R_D;
-        return R_M;
+    // Diagonal carved wooden handle (bottom-right) with brass ferrule
+    for (let i = 0; i <= 18; i++) {
+      const hx = 37 + i;
+      const hy = 37 + i;
+      const isFerrule = i < 4;
+      for (let off = -3; off <= 3; off++) {
+        const px = hx + off;
+        const py = hy - off;
+        let col;
+        if (isFerrule) {
+          col = off < 0 ? R_H : off > 1 ? R_D : R_M;
+        } else {
+          col = off < -1 ? W_L : off > 1 ? W_D : W_M;
+        }
+        setPx(g, px, py, col);
+        setPx(g, px + 1, py, col);
       }
-      // Inside glass lens
-      if (dx + dy < -0.35) return G_H;
-      if (dx + dy < 0.15) return G_L;
+    }
+    // Rounded handle pommel cap
+    fillEllipse(g, 55, 55, 3.6, 3.6, (_, __, dx, dy) => (dx + dy < 0 ? R_L : R_D));
+
+    // Thick gleaming brass bezel ring (cx=26, cy=26, r=17.6)
+    fillEllipse(g, 26, 26, 17.6, 17.6, (_, __, dx, dy, d) => {
+      if (d > 0.62) {
+        if (d > 0.90) return dx + dy < 0 ? R_H : R_D;
+        if (dx < -0.2 && dy < -0.2) return R_H;
+        if (dx > 0.35 || dy > 0.35) return R_D;
+        return dx + dy < 0.15 ? R_L : R_M;
+      }
+      // Translucent curved glass lens
+      if (dx + dy < -0.45) return G_S;
+      if (dx + dy < -0.1) return G_H;
+      if (dx + dy < 0.35) return G_L;
       return G_M;
     });
 
-    // Tiny crisp sugar/label check lines visible inside the lens
-    setPx(g, 11, 13, '#0e3c5c'); setPx(g, 12, 13, '#0e3c5c'); setPx(g, 13, 13, '#0e3c5c');
-    setPx(g, 11, 15, '#e62e2e'); setPx(g, 12, 15, '#e62e2e'); setPx(g, 13, 15, '#e62e2e'); setPx(g, 14, 15, '#e62e2e');
-    // Sharp window glint
-    setPx(g, 9, 9, '#ffffff'); setPx(g, 10, 9, '#ffffff'); setPx(g, 9, 10, '#ffffff');
+    // Nutrition label inspection graphic inside lens
+    fillRectGrid(g, 18, 20, 16, 13, (x, y) => (y === 20 || y === 32 || x === 18 || x === 33 ? '#268bd2' : '#ffffff'));
+    // Label text & highlighted sugar warning bar
+    fillRectGrid(g, 20, 22, 9, 2, '#0e3c5c');
+    fillRectGrid(g, 20, 26, 12, 2, '#e62e2e');
+    fillRectGrid(g, 20, 29, 7, 2, '#47b849');
+
+    // Sharp curved specular window glint on top-left of glass
+    fillRotatedEllipse(g, 18, 17, 4.2, 2.0, -0.75, () => '#ffffff');
 
     applyColoredOutline(g, smartOutline);
     return renderGrid(g);
   }
 
-  // 3. Piring Pelangi Gizi (Porcelain plate with 4 balanced colorful food quadrants)
+  // 3. Piring Pelangi Gizi (Porcelain plate with 4 rich Isi Piringku food quadrants)
   function buildPiringPelangi() {
     const g = makeGrid();
     const P_H = '#ffffff', P_M = '#eef5ea', P_D = '#c8d6c0';
 
-    // Porcelain plate base + beveled rim
-    fillEllipse(g, 16, 16, 12.2, 11.4, (_, __, dx, dy, d) => {
-      if (d > 0.72) {
-        if (dy < -0.2 && dx < 0.2) return P_H;
+    // Porcelain plate base + wide beveled rim
+    fillEllipse(g, 32, 32, 25.0, 23.2, (_, __, dx, dy, d) => {
+      if (d > 0.76) {
+        if (dy < -0.25 && dx < 0.2) return P_H;
         if (dy > 0.35) return P_D;
         return P_M;
       }
-      // Subtle center plate well before food
+      if (d > 0.70) return P_D; // subtle inner well bevel
       return P_H;
     });
 
-    // 4 Colorful Isi Piringku Quadrants inside d <= 0.62
-    fillEllipse(g, 16, 16, 9.2, 8.6, (x, y, dx, dy, d) => {
-      // Crisp plate divider cross
-      if (Math.abs(x - 16) < 0.6 || Math.abs(y - 16) < 0.6) return P_M;
-      if (x < 16 && y < 16) {
-        // Vegetables (layered emerald & lime)
-        return (x + y) % 3 === 0 ? '#8ce878' : d > 0.65 ? '#2b8a3e' : '#47b849';
+    // 4 Colorful Isi Piringku Quadrants inside well
+    fillEllipse(g, 32, 32, 19.2, 17.8, (x, y, dx, dy, d) => {
+      if (Math.abs(x - 32) < 1.2 || Math.abs(y - 32) < 1.2) return P_M;
+      if (x < 32 && y < 32) {
+        // Vegetables: leafy greens + broccoli florets
+        const cluster = ((x * 3 + y * 5) % 7 === 0);
+        if (cluster) return '#8ce878';
+        return d > 0.65 ? '#2b8a3e' : (x + y) % 4 === 0 ? '#6be062' : '#47b849';
       }
-      if (x > 16 && y < 16) {
-        // Fruit / Vitamin (mango orange & berry coral)
-        return dx + dy < 0.2 ? '#ff9838' : '#ff5c5c';
+      if (x > 32 && y < 32) {
+        // Fruits: mango orange & coral berry segments
+        return dx + dy < 0.15 ? '#ff9838' : (x + y) % 5 === 0 ? '#ff9999' : '#ff5c5c';
       }
-      if (x < 16 && y > 16) {
-        // Staple carbs (warm golden rice / corn)
-        return (x + y) % 2 === 0 ? '#fff099' : '#ffe052';
+      if (x < 32 && y > 32) {
+        // Carbs: golden rice & corn grains
+        return (x + y) % 3 === 0 ? '#fff099' : (x * 2 + y) % 5 === 0 ? '#f2b824' : '#ffe052';
       }
-      // Protein (golden egg / fish filet)
-      return dy > 0.45 ? '#b87a42' : '#f0c28b';
+      // Protein: golden fish/tempeh/egg
+      return dy > 0.45 ? '#b87a42' : dx < 0.35 ? '#f0c28b' : '#d9a066';
     });
 
-    // Tiny green herb garnish on rice & shine on plate rim
-    setPx(g, 11, 20, '#47b849');
-    setPx(g, 8, 9, '#ffffff');
-    setPx(g, 9, 8, '#ffffff');
+    // Extra cute food details in each quadrant
+    // Cherry tomato & broccoli highlight in Veggies
+    fillEllipse(g, 21, 23, 2.4, 2.4, (_, __, dx, dy) => (dx < 0 && dy < 0 ? '#ff9999' : '#ff5c5c'));
+    // Leaf garnish on Fruit
+    setPx(g, 41, 20, '#6be062'); setPx(g, 42, 20, '#47b849'); setPx(g, 43, 21, '#2b8a3e');
+    // Sunny egg yolk detail in Protein quadrant
+    fillEllipse(g, 41, 40, 3.6, 3.2, (_, __, dx, dy) => (dx < -0.2 && dy < -0.2 ? '#fff099' : '#ffc947'));
+    // Green herb sprig on Rice quadrant
+    fillRectGrid(g, 22, 40, 3, 2, '#47b849');
+    setPx(g, 21, 39, '#8ce878');
+
+    // Porcelain rim gloss
+    fillRotatedEllipse(g, 16, 17, 4.5, 1.8, -0.75, () => '#ffffff');
 
     applyColoredOutline(g, smartOutline);
     return renderGrid(g);
   }
 
-  // 4. Tameng Serat Buah (Heraldic beveled emerald shield with glowing leaf crest)
+  // 4. Tameng Serat Buah (Heraldic beveled emerald shield with glowing leaf crest & rivets)
   function buildTamengSerat() {
     const g = makeGrid();
-    const M_H = '#8ce878', M_L = '#6be062', M_M = '#2b8a3e', M_D = '#205c30';
-    const R_H = '#fff099', R_M = '#ffc947', R_D = '#c98812';
+    const M_S = '#b8f09c', M_H = '#8ce878', M_L = '#6be062', M_M = '#2b8a3e', M_D = '#205c30';
+    const R_S = '#ffffff', R_H = '#fff099', R_M = '#ffc947', R_D = '#c98812';
 
-    // Shield silhouette (y: 4..28)
-    for (let y = 4; y <= 28; y++) {
+    // Heraldic shield silhouette (y: 7..57)
+    for (let y = 7; y <= 57; y++) {
       let halfW;
-      if (y <= 15) {
-        halfW = 9.5;
+      if (y <= 30) {
+        // Subtle inward heraldic curve at top corners
+        halfW = y < 11 ? 18.5 + (y - 7) * 0.35 : 19.5;
       } else {
-        const t = (y - 15) / 13;
-        halfW = Math.max(0.5, 9.5 * (1 - t * t));
+        const t = (y - 30) / 27;
+        halfW = Math.max(0.8, 19.5 * (1 - t * t));
       }
-      const x0 = Math.round(16 - halfW);
-      const x1 = Math.round(16 + halfW);
+      const x0 = Math.round(32 - halfW);
+      const x1 = Math.round(32 + halfW);
       for (let x = x0; x <= x1; x++) {
-        const isEdge = x <= x0 + 1 || x >= x1 - 1 || y <= 5 || y >= 27;
-        if (isEdge) {
-          g[y][x] = x < 16 && y < 14 ? R_H : x > 18 || y > 20 ? R_D : R_M;
+        const isBorder = x <= x0 + 3 || x >= x1 - 3 || y <= 10 || y >= 54;
+        if (isBorder) {
+          if (x <= x0 + 1 && y < 28) g[y][x] = R_H;
+          else if (x >= x1 - 2 || y > 42) g[y][x] = R_D;
+          else g[y][x] = y < 14 ? R_H : R_M;
         } else {
-          const relX = (x - 16) / Math.max(1, halfW);
-          g[y][x] = relX < -0.25 && y < 18 ? M_L : relX > 0.35 || y > 22 ? M_D : M_M;
+          // Split heraldic emerald field (brighter left facet, deeper right facet)
+          const relX = (x - 32) / Math.max(1, halfW);
+          if (relX < 0) {
+            g[y][x] = y < 22 ? M_L : M_M;
+          } else {
+            g[y][x] = y > 38 ? M_D : '#247535';
+          }
         }
       }
     }
 
-    // Glowing botanical leaf emblem embossed in center
-    fillEllipse(g, 16, 15, 4.2, 5.4, (x, y, dx) => {
-      if (Math.abs(x - 16) < 0.4 && y > 11 && y < 20) return '#ffffff';
-      return dx < 0 ? '#b8f09c' : M_H;
+    // Golden corner rivets
+    const rivets = [[16, 12], [48, 12], [32, 52]];
+    for (const [rx, ry] of rivets) {
+      setPx(g, rx, ry, R_S);
+      setPx(g, rx + 1, ry, R_H);
+      setPx(g, rx, ry + 1, R_D);
+      setPx(g, rx + 1, ry + 1, R_D);
+    }
+
+    // Embossed glowing botanical leaf crest in center
+    fillEllipse(g, 32, 30, 8.6, 11.4, (x, y, dx, dy) => {
+      if (Math.abs(x - 32) < 0.8 && y > 20 && y < 41) return '#ffffff';
+      // Diagonal leaf veins
+      const distFromCenter = Math.abs(x - 32);
+      if (
+        (Math.abs(y - (26 + distFromCenter * 0.7)) < 0.8 ||
+          Math.abs(y - (32 + distFromCenter * 0.7)) < 0.8) &&
+        distFromCenter < 6
+      ) {
+        return '#ffffff';
+      }
+      return dx < 0 ? (dy < 0 ? M_S : M_H) : M_H;
     });
-    setPx(g, 16, 20, '#ffffff');
-    setPx(g, 9, 7, '#ffffff');
+    // Leaf stem base
+    fillRectGrid(g, 31, 41, 2, 4, '#ffffff');
+
+    // Specular metallic shine on upper-left rim
+    fillRectGrid(g, 16, 14, 3, 2, R_S);
+    setPx(g, 16, 16, R_H);
 
     applyColoredOutline(g, smartOutline);
     return renderGrid(g);
   }
 
-  // 5. Kunci Emas Insulin (Gleaming 16-bit golden key)
+  // 5. Kunci Emas Insulin (Gleaming ornate golden key with specular glints)
   function buildKunciInsulin() {
     const g = makeGrid();
     const Y_S = '#ffffff', Y_H = '#fff099', Y_L = '#ffe052', Y_M = '#f2b824', Y_D = '#c98812';
 
-    // Ornate round key bow on left (cx=9.5, cy=16)
-    fillEllipse(g, 9.5, 16, 5.6, 5.6, (_, __, dx, dy, d) => {
-      if (d < 0.22) return null; // keyhole cutout
-      if (dy < -0.35 && dx < 0.2) return Y_H;
+    // Ornate bow ring on left (cx=19, cy=32)
+    fillEllipse(g, 19, 32, 11.8, 11.8, (_, __, dx, dy, d) => {
+      if (d < 0.24) return null; // inner cutout
+      if (d > 0.84) return dy < 0 ? Y_H : Y_D;
+      if (dy < -0.35 && dx < 0.25) return Y_H;
       if (dy > 0.35 || dx > 0.4) return Y_D;
       return Y_L;
     });
+    // Decorative crown nubs on top & bottom of bow
+    fillEllipse(g, 19, 19, 3.0, 2.4, (_, __, ___, dy) => (dy < 0 ? Y_H : Y_M));
+    fillEllipse(g, 19, 45, 3.0, 2.4, (_, __, ___, dy) => (dy < 0 ? Y_L : Y_D));
 
-    // Ribbed shaft extending right (x: 15..27, y: 14..17)
-    fillRectGrid(g, 15, 14, 13, 4, (_, y) => {
-      if (y === 14) return Y_H;
-      if (y === 17) return Y_D;
+    // Ribbed shaft extending right (x: 30..56, y: 28..35)
+    fillRectGrid(g, 30, 28, 27, 8, (x, y) => {
+      if (y === 28) return Y_H;
+      if (y === 29) return x < 44 ? Y_H : Y_L;
+      if (y >= 34) return Y_D;
       return Y_M;
     });
 
-    // Decorative collar & two key bit teeth (downward)
-    fillRectGrid(g, 16, 13, 2, 6, (_, y) => (y < 15 ? Y_S : Y_M));
-    fillRectGrid(g, 22, 18, 2, 4, (x) => (x === 22 ? Y_L : Y_D));
-    fillRectGrid(g, 25, 18, 3, 5, (x, y) => (y === 22 ? Y_D : x === 25 ? Y_L : Y_M));
+    // Ornate sculpted collar between bow & shaft
+    fillRectGrid(g, 31, 26, 4, 12, (x, y) => {
+      if (y < 29 || x === 31) return Y_S;
+      if (y > 35 || x === 34) return Y_D;
+      return Y_M;
+    });
 
-    // Specular glints
-    setPx(g, 7, 12, Y_S);
-    setPx(g, 8, 12, Y_S);
-    setPx(g, 20, 14, Y_S);
+    // Stepped key bit teeth (downward)
+    fillRectGrid(g, 43, 36, 4, 8, (x, y) => (y === 43 ? Y_D : x === 43 ? Y_L : Y_M));
+    fillRectGrid(g, 47, 36, 3, 4, (x) => (x === 49 ? Y_D : Y_M));
+    fillRectGrid(g, 50, 36, 6, 11, (x, y) => {
+      if (y >= 45 || x >= 54) return Y_D;
+      if (x === 50) return Y_L;
+      return Y_M;
+    });
+
+    // Crisp specular star glints
+    fillRectGrid(g, 13, 24, 3, 2, Y_S);
+    fillRectGrid(g, 39, 28, 4, 2, Y_S);
+    setPx(g, 53, 28, Y_S);
 
     applyColoredOutline(g, smartOutline);
     return renderGrid(g);
   }
 
-  // 6. Lencana Sahabat Nisa (Sparkling star medal + glowing coral-red heart)
+  // 6. Lencana Sahabat Nisa (Sparkling 5-point lavender star medal + plump glossy heart)
   function buildLencanaSahabat() {
     const g = makeGrid();
-    const P_H = '#f0d9ff', P_L = '#d7a6f7', P_M = '#a864d4', P_D = '#7e36ab';
+    const P_S = '#ffffff', P_H = '#f0d9ff', P_L = '#d7a6f7', P_M = '#a864d4', P_D = '#7e36ab';
     const R_H = '#ffffff', R_L = '#ff9999', R_M = '#ff5c5c', R_D = '#ad1a24';
 
-    // Golden ribbon loop at very top
-    fillRectGrid(g, 14, 2, 4, 3, (x) => (x < 16 ? '#ffe052' : '#c98812'));
+    // Golden ribbon loop & clasp at top (y: 4..10)
+    fillRectGrid(g, 28, 4, 8, 7, (x, y) => {
+      if (x >= 30 && x <= 33 && y >= 6 && y <= 8) return null; // loop hole
+      if (x < 31 || y === 4) return '#fff099';
+      if (x > 33 || y === 10) return '#c98812';
+      return '#ffe052';
+    });
 
-    // 5-pointed star medal geometry via polar radius modulation
-    const cx = 16;
-    const cy = 17;
-    for (let y = 5; y <= 29; y++) {
-      for (let x = 3; x <= 29; x++) {
+    // 5-pointed faceted star medal via polar radius modulation
+    const cx = 32;
+    const cy = 34;
+    for (let y = 10; y <= 58; y++) {
+      for (let x = 6; x <= 58; x++) {
         const dx = x - cx;
         const dy = y - cy;
         const dist = Math.hypot(dx, dy);
         const angle = Math.atan2(dy, dx) + Math.PI / 2;
-        const outerR = 11.8;
-        const innerR = 6.2;
+        const outerR = 23.6;
+        const innerR = 12.4;
         const sector = (((angle * 5) / (Math.PI * 2)) % 1 + 1) % 1;
         const tri = sector < 0.5 ? sector * 2 : (1 - sector) * 2;
         const edgeR = innerR + (outerR - innerR) * (1 - tri);
         if (dist <= edgeR) {
           let col = P_M;
-          if (dx + dy < -3) col = P_H;
-          else if (dx < 0 && dy < 2) col = P_L;
-          else if (dx > 3 || dy > 5) col = P_D;
+          if (dist > edgeR - 2.2) {
+            col = dx + dy < 0 ? P_H : P_D;
+          } else if (dx + dy < -6) {
+            col = P_H;
+          } else if (dx < 0 && dy < 4) {
+            col = P_L;
+          } else if (dx > 6 || dy > 10) {
+            col = P_D;
+          }
           g[y][x] = col;
         }
       }
     }
 
-    // Plump heart emblem in medal center
-    const heartPts = [
-      [13, 14, R_L], [14, 14, R_L], [18, 14, R_M], [19, 14, R_M],
-      [12, 15, R_H], [13, 15, R_L], [14, 15, R_M], [15, 15, R_M], [17, 15, R_M], [18, 15, R_M], [19, 15, R_D], [20, 15, R_D],
-      [12, 16, R_L], [13, 16, R_M], [14, 16, R_M], [15, 16, R_M], [16, 16, R_M], [17, 16, R_M], [18, 16, R_D], [19, 16, R_D], [20, 16, R_D],
-      [13, 17, R_M], [14, 17, R_M], [15, 17, R_M], [16, 17, R_D], [17, 17, R_D], [18, 17, R_D], [19, 17, R_D],
-      [14, 18, R_M], [15, 18, R_D], [16, 18, R_D], [17, 18, R_D], [18, 18, R_D],
-      [15, 19, R_D], [16, 19, R_D], [17, 19, R_D],
-      [16, 20, R_D],
-    ];
-    for (const [x, y, c] of heartPts) setPx(g, x, y, c);
+    // Plump glossy heart emblem in center using smooth implicit heart curve
+    for (let y = 24; y <= 44; y++) {
+      for (let x = 21; x <= 43; x++) {
+        const nx = (x - 32) / 8.8;
+        const ny = (33.5 - y) / 8.2;
+        const f = Math.pow(nx * nx + ny * ny - 1, 3) - nx * nx * ny * ny * ny;
+        if (f <= 0) {
+          let col = R_M;
+          if (nx < -0.15 && ny > 0.1) col = R_L;
+          else if (nx > 0.35 || ny < -0.35) col = R_D;
+          g[y][x] = col;
+        }
+      }
+    }
+    // Heart specular reflection
+    fillRectGrid(g, 26, 29, 3, 2, R_H);
+    setPx(g, 26, 31, R_L);
+
+    // Star tip sparkle
+    setPx(g, 32, 13, P_S);
+    setPx(g, 31, 14, P_S);
 
     applyColoredOutline(g, smartOutline);
     return renderGrid(g);
   }
 
-  // 7. Sepatu Aktif Bergerak (Sporty coral sneaker with speed wing + cushioned white sole)
+  // 7. Sepatu Aktif Bergerak (Sporty coral sneaker with golden speed wing + laces + cushioned sole)
   function buildSepatuAktif() {
     const g = makeGrid();
     const R_H = '#ff9999', R_L = '#ff5c5c', R_M = '#e62e2e', R_D = '#ad1a24';
     const W_H = '#ffffff', W_M = '#eef5ea', W_D = '#c8d6c0';
 
-    // Sneaker upper (heel x:5..14 y:10..21; vamp curving down to toe x:26)
-    fillRectGrid(g, 5, 11, 9, 10, (x, y) => (x < 8 && y < 15 ? R_L : y > 18 ? R_D : R_M));
-    for (let x = 14; x <= 26; x++) {
-      const t = (x - 14) / 12;
-      const topY = Math.round(12 + t * 5.5);
-      for (let y = topY; y <= 20; y++) {
+    // Padded ankle collar & heel upper (x: 10..28, y: 21..42)
+    fillRectGrid(g, 10, 22, 18, 20, (x, y) => {
+      if (y <= 24) return x < 20 ? W_H : W_M; // white padded collar
+      if (x < 16 && y < 31) return R_L;
+      if (y > 37) return R_D;
+      return R_M;
+    });
+
+    // Curved vamp down to sporty rubber toe cap (x: 28..53)
+    for (let x = 28; x <= 53; x++) {
+      const t = (x - 28) / 25;
+      const topY = Math.round(24 + t * 11.5);
+      for (let y = topY; y <= 41; y++) {
         let col = R_M;
-        if (y === topY || x < 17) col = R_L;
-        if (y >= 19) col = R_D;
-        if (x >= 23) col = y < 18 ? W_H : W_M; // white rubber toe cap
+        if (y <= topY + 2 || x < 34) col = R_L;
+        if (y >= 38) col = R_D;
+        if (x >= 46) col = y < 37 ? W_H : W_M; // white rubber toe cap
         g[y][x] = col;
       }
     }
 
-    // Crisp pixel laces + sporty stripe
-    setPx(g, 15, 13, '#ffffff'); setPx(g, 16, 14, '#ffffff');
-    setPx(g, 17, 14, '#ffffff'); setPx(g, 18, 15, '#ffffff');
-    setPx(g, 9, 16, '#ffe052'); setPx(g, 10, 17, '#ffe052'); setPx(g, 11, 18, '#ffe052');
+    // Crisp pixel laces with metallic eyelets
+    const laces = [[30, 26], [33, 28], [36, 30], [39, 32]];
+    for (const [lx, ly] of laces) {
+      fillRectGrid(g, lx, ly, 4, 2, '#ffffff');
+      setPx(g, lx, ly + 2, '#c8d6c0');
+    }
 
-    // Winged speed emblem on heel top-left
-    setPx(g, 4, 8, '#ffe052'); setPx(g, 5, 8, '#fff099'); setPx(g, 6, 9, '#ffe052');
-    setPx(g, 4, 10, '#fff099'); setPx(g, 5, 10, '#ffe052');
+    // Dynamic golden speed stripe on side
+    for (let i = 0; i < 10; i++) {
+      setPx(g, 18 + i, 33 + Math.floor(i * 0.45), '#ffe052');
+      setPx(g, 18 + i, 34 + Math.floor(i * 0.45), '#fff099');
+    }
 
-    // Thick cushioned sole (y: 21..24)
-    fillRectGrid(g, 4, 21, 23, 4, (x, y) => {
-      if (y === 21) return W_H;
-      if (y === 24) return '#087b77'; // teal traction tread
-      return x > 20 ? W_D : W_M;
+    // Golden speed wing emblem at heel top-left
+    fillRotatedEllipse(g, 10, 17, 6.2, 2.2, 0.32, (_, __, ___, dy) => (dy < 0 ? '#fff099' : '#ffe052'));
+    fillRotatedEllipse(g, 9, 21, 5.0, 1.8, 0.25, (_, __, ___, dy) => (dy < 0 ? '#ffe052' : '#f2b824'));
+
+    // Thick cushioned midsole & teal traction tread (y: 42..49)
+    fillRectGrid(g, 8, 42, 47, 8, (x, y) => {
+      if (y === 42 || y === 43) return W_H;
+      if (y >= 48) return x % 4 === 0 ? '#06524f' : '#087b77'; // teal grip tread
+      if (y === 47) return '#33aba2';
+      return x > 42 ? W_D : W_M;
     });
+
+    // Gloss highlight on toe cap
+    fillRectGrid(g, 48, 34, 3, 2, '#ffffff');
 
     applyColoredOutline(g, smartOutline);
     return renderGrid(g);
   }
 
-  // 8. Piala Festival Si Cehat (Grand golden chalice trophy + teal pedestal + glint)
+  // 8. Piala Festival Si Cehat (Grand golden chalice trophy + star crest + teal pedestal)
   function buildPialaFestival() {
     const g = makeGrid();
     const Y_S = '#ffffff', Y_H = '#fff099', Y_L = '#ffe052', Y_M = '#f2b824', Y_D = '#c98812';
-    const T_H = '#80ded6', T_M = '#087b77', T_D = '#06524f';
+    const T_H = '#80ded6', T_L = '#33aba2', T_M = '#087b77', T_D = '#06524f';
 
-    // Left & right ornate handles
-    for (let y = 8; y <= 15; y++) {
-      setPx(g, 6, y, y < 12 ? Y_L : Y_D);
-      setPx(g, 7, y, Y_M);
-      setPx(g, 24, y, Y_M);
-      setPx(g, 25, y, Y_D);
+    // Left & right sculpted handles
+    for (let y = 16; y <= 31; y++) {
+      fillRectGrid(g, 11, y, 4, 1, (x) => (x < 13 && y < 24 ? Y_L : x === 14 ? Y_D : Y_M));
+      fillRectGrid(g, 49, y, 4, 1, (x) => (x < 51 ? Y_M : Y_D));
     }
-    setPx(g, 8, 8, Y_H); setPx(g, 8, 15, Y_D);
-    setPx(g, 23, 8, Y_M); setPx(g, 23, 15, Y_D);
+    fillRectGrid(g, 14, 15, 5, 3, (_, y) => (y === 15 ? Y_H : Y_M));
+    fillRectGrid(g, 14, 30, 6, 3, (_, y) => (y === 32 ? Y_D : Y_M));
+    fillRectGrid(g, 45, 15, 5, 3, (_, y) => (y === 15 ? Y_L : Y_M));
+    fillRectGrid(g, 44, 30, 6, 3, (_, y) => (y === 32 ? Y_D : Y_M));
 
-    // Tapered trophy cup body (y: 6..18)
-    for (let y = 6; y <= 18; y++) {
-      const t = (y - 6) / 12;
-      const halfW = 7.4 - Math.pow(t, 1.5) * 4.2;
-      const x0 = Math.round(16 - halfW);
-      const x1 = Math.round(16 + halfW);
+    // Tapered golden trophy cup body (y: 12..37)
+    for (let y = 12; y <= 37; y++) {
+      const t = (y - 12) / 25;
+      const halfW = 15.2 - Math.pow(t, 1.45) * 8.6;
+      const x0 = Math.round(32 - halfW);
+      const x1 = Math.round(32 + halfW);
       for (let x = x0; x <= x1; x++) {
-        const rel = (x - 16) / Math.max(1, halfW);
+        const rel = (x - 32) / Math.max(1, halfW);
         let col = Y_M;
-        if (y === 6) col = Y_H;
+        if (y <= 14) col = rel < 0.2 ? Y_H : Y_L;
         else if (rel < -0.35) col = Y_L;
-        else if (rel > 0.35 || y > 16) col = Y_D;
+        else if (rel > 0.35 || y > 33) col = Y_D;
         g[y][x] = col;
       }
     }
-    // Specular highlight bar on chalice
-    for (let y = 8; y <= 14; y++) {
-      setPx(g, 11, y, y < 12 ? Y_S : Y_H);
+
+    // Bright vertical specular highlight on chalice left curve
+    for (let y = 16; y <= 29; y++) {
+      setPx(g, 22, y, y < 24 ? Y_S : Y_H);
+      setPx(g, 23, y, Y_H);
     }
 
-    // Stem + stepped teal pedestal base
-    fillRectGrid(g, 14, 19, 4, 4, (x) => (x < 16 ? Y_L : Y_D));
-    fillRectGrid(g, 11, 23, 10, 2, (x) => (x < 15 ? T_H : T_M));
-    fillRectGrid(g, 9, 25, 14, 3, (x, y) => (y === 25 ? T_H : x > 18 ? T_D : T_M));
+    // Embossed star emblem in center of cup
+    for (let y = 19; y <= 29; y++) {
+      for (let x = 27; x <= 37; x++) {
+        const dx = x - 32;
+        const dy = y - 24;
+        const dist = Math.hypot(dx, dy);
+        const angle = Math.atan2(dy, dx) + Math.PI / 2;
+        const sector = (((angle * 5) / (Math.PI * 2)) % 1 + 1) % 1;
+        const tri = sector < 0.5 ? sector * 2 : (1 - sector) * 2;
+        const edgeR = 2.4 + 2.8 * (1 - tri);
+        if (dist <= edgeR) {
+          g[y][x] = dx + dy < 0 ? Y_S : Y_H;
+        }
+      }
+    }
 
-    // Tiny rim glint
-    setPx(g, 22, 5, '#ffffff');
-    setPx(g, 21, 5, Y_H);
-    setPx(g, 22, 4, Y_H);
+    // Sculpted golden stem + collar ring
+    fillRectGrid(g, 28, 38, 8, 8, (x) => (x < 31 ? Y_L : x > 33 ? Y_D : Y_M));
+    fillRectGrid(g, 26, 42, 12, 3, (x, y) => (y === 42 ? Y_H : x > 34 ? Y_D : Y_M));
+
+    // Stepped teal pedestal base with golden nameplate
+    fillRectGrid(g, 22, 46, 20, 4, (x, y) => (y === 46 ? T_H : x < 30 ? T_L : x > 36 ? T_D : T_M));
+    fillRectGrid(g, 18, 50, 28, 7, (x, y) => (y === 50 ? T_H : x > 38 || y === 56 ? T_D : T_M));
+    fillRectGrid(g, 25, 52, 14, 3, (x, y) => (y === 52 ? Y_H : x > 35 ? Y_D : Y_L));
+
+    // Sparkling 4-point rim glint
+    fillRectGrid(g, 43, 8, 2, 7, Y_S);
+    fillRectGrid(g, 40, 11, 8, 2, Y_S);
+    setPx(g, 43, 10, Y_H);
 
     applyColoredOutline(g, smartOutline);
     return renderGrid(g);
   }
 
-  // HUD 16x16 icons: Open Storybook & Adventure Backpack
+  // ==========================================
+  // HUD 32x32 ICONS: OPEN STORYBOOK & BACKPACK
+  // ==========================================
   function buildHudBook() {
-    const g = makeGrid(16, 16);
-    // Warm orange cover
-    fillRectGrid(g, 2, 4, 12, 9, '#ff8a2b');
-    // Left & right cream pages
-    fillRectGrid(g, 3, 4, 4, 7, (x) => (x < 5 ? '#ffffff' : '#fff0d1'));
-    fillRectGrid(g, 9, 4, 4, 7, (x) => (x < 11 ? '#fff7e8' : '#e0c69b'));
-    // Center spine
-    fillRectGrid(g, 7, 5, 2, 8, '#c44d12');
-    // Cute teal bookmark ribbon
-    setPx(g, 10, 5, '#087b77'); setPx(g, 10, 6, '#087b77');
-    setPx(g, 10, 7, '#087b77'); setPx(g, 10, 8, '#33aba2');
+    const g = makeGrid(HUD_ICON_SIZE, HUD_ICON_SIZE);
+
+    // Warm orange hardcover base (y: 8..26)
+    fillRectGrid(g, 3, 8, 26, 18, (x, y) => (y > 23 || x > 26 ? '#c44d12' : '#ff8a2b'));
+
+    // Left & right open cream pages with subtle page-edge depth
+    fillRectGrid(g, 5, 7, 10, 16, (x, y) => {
+      if (y === 22) return '#e0c69b';
+      return x < 9 ? '#ffffff' : '#fff0d1';
+    });
+    fillRectGrid(g, 17, 7, 10, 16, (x, y) => {
+      if (y === 22) return '#d4b37f';
+      return x < 22 ? '#fff7e8' : '#e0c69b';
+    });
+
+    // Tiny text lines printed on open pages
+    for (const ly of [10, 13, 16, 19]) {
+      fillRectGrid(g, 7, ly, 6, 1, '#c9ab7b');
+      fillRectGrid(g, 19, ly, 6, 1, '#c9ab7b');
+    }
+
+    // Center spine groove
+    fillRectGrid(g, 15, 9, 2, 17, (x) => (x === 15 ? '#a83c0c' : '#c44d12'));
+
+    // Cute teal bookmark ribbon with notched tip
+    fillRectGrid(g, 20, 8, 3, 9, (x) => (x === 20 ? '#33aba2' : '#087b77'));
+    setPx(g, 20, 17, '#087b77');
+    setPx(g, 22, 17, '#06524f');
+
     applyColoredOutline(g, () => '#522e12');
     return renderGrid(g, false);
   }
 
   function buildHudBackpack() {
-    const g = makeGrid(16, 16);
-    // Teal top handle
-    setPx(g, 7, 2, '#087b77'); setPx(g, 8, 2, '#087b77');
-    // Main backpack body (warm orange/terracotta)
-    fillRectGrid(g, 4, 4, 8, 9, (x, y) => (x < 7 && y < 8 ? '#ffb866' : y > 10 ? '#c44d12' : '#ff8a2b'));
-    // Flap & front pocket
-    fillRectGrid(g, 4, 4, 8, 3, (x) => (x < 7 ? '#ffd080' : '#ff9838'));
-    fillRectGrid(g, 5, 9, 6, 3, '#fff7e8');
-    // Golden buckle clasp
-    setPx(g, 7, 6, '#ffe052'); setPx(g, 8, 6, '#ffe052');
-    setPx(g, 7, 7, '#c98812'); setPx(g, 8, 7, '#c98812');
+    const g = makeGrid(HUD_ICON_SIZE, HUD_ICON_SIZE);
+
+    // Teal top carry loop (y: 3..7)
+    fillRectGrid(g, 13, 3, 6, 2, '#33aba2');
+    fillRectGrid(g, 12, 5, 2, 3, '#087b77');
+    fillRectGrid(g, 18, 5, 2, 3, '#06524f');
+
+    // Side straps peeking out
+    fillRectGrid(g, 6, 14, 2, 11, '#c44d12');
+    fillRectGrid(g, 24, 14, 2, 11, '#9c370b');
+
+    // Main rounded backpack body (x: 8..23, y: 7..27)
+    fillRectGrid(g, 8, 8, 16, 19, (x, y) => {
+      if (x < 14 && y < 17) return '#ffb866';
+      if (x > 20 || y > 23) return '#c44d12';
+      return '#ff8a2b';
+    });
+
+    // Top curved flap with highlight bevel (y: 7..14)
+    fillRectGrid(g, 8, 7, 16, 7, (x, y) => {
+      if (y === 7) return '#ffe0a3';
+      if (y === 13) return '#c44d12';
+      return x < 14 ? '#ffd080' : '#ff9838';
+    });
+
+    // Cream front pocket with stitching & zipper accent
+    fillRectGrid(g, 10, 17, 12, 8, (x, y) => {
+      if (y === 17) return '#e0c69b';
+      if (y === 24) return '#e0c69b';
+      return x < 15 ? '#ffffff' : '#fff7e8';
+    });
+    fillRectGrid(g, 12, 19, 8, 1, '#c9ab7b');
+
+    // Gleaming golden buckle clasp centered on flap
+    fillRectGrid(g, 14, 12, 4, 5, (x, y) => {
+      if (y === 12 || x === 14) return '#fff099';
+      if (y === 16 || x === 17) return '#c98812';
+      return '#ffe052';
+    });
+    setPx(g, 15, 14, '#8f5526');
+    setPx(g, 16, 14, '#8f5526');
+
     applyColoredOutline(g, () => '#522e12');
     return renderGrid(g, false);
   }
 
   class StorySpriteCache {
     constructor() {
+      this.itemSpriteSize = ITEM_SPRITE_SIZE;
+      this.hudIconSize = HUD_ICON_SIZE;
       this.items = {
         'ov-botol-air': buildBotolAir(),
         'ov-kaca-label': buildKacaLabel(),
@@ -537,5 +774,7 @@
 
   root.SiCehatStoryPack = Object.assign(root.SiCehatStoryPack || {}, {
     StorySpriteCache,
+    ITEM_SPRITE_SIZE,
+    HUD_ICON_SIZE,
   });
 })(typeof globalThis !== 'undefined' ? globalThis : window);

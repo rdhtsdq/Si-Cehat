@@ -86,21 +86,14 @@
       head.className = 'market-head';
       head.innerHTML = `
         <div class="market-title-row">
-          <div>
-            <h2 class="section-heading">Pasar Nusantara</h2>
-            <p class="section-sub">Jual hasil panenmu atau beli bahan masakan</p>
-          </div>
-          <div class="coin-pill-lg" aria-label="Saldo koin">
-            <span aria-hidden="true">🪙</span>
-            <strong>${state.coins}</strong>
-          </div>
+          <h2 class="section-heading">Pasar</h2>
         </div>
         <div class="segmented-tabs" role="tablist" aria-label="Mode Pasar">
           <button type="button" class="seg-btn${this.subTab === 'jual' ? ' active' : ''}" data-subtab="jual" role="tab" aria-selected="${this.subTab === 'jual'}">
-            🧺 Jual Panen ${totalHarvestUnits > 0 ? `<span class="mini-badge">${totalHarvestUnits}</span>` : ''}
+            Jual ${totalHarvestUnits > 0 ? `<span class="mini-badge">${totalHarvestUnits}</span>` : ''}
           </button>
           <button type="button" class="seg-btn${this.subTab === 'beli' ? ' active' : ''}" data-subtab="beli" role="tab" aria-selected="${this.subTab === 'beli'}">
-            🛒 Beli Bahan
+            Beli
           </button>
         </div>
       `;
@@ -125,20 +118,13 @@
     }
 
     _renderSellView(body, state, sellables) {
-      const tip = document.createElement('div');
-      tip.className = 'info-banner';
-      tip.textContent =
-        'Hasil panenmu bisa dijual ke Penjual jadi Koin, atau disimpan untuk langsung dimasak di Dapur Nusantara!';
-      body.appendChild(tip);
-
       if (sellables.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'empty-card';
         empty.innerHTML = `
-          <div class="empty-emoji" aria-hidden="true">🌱</div>
-          <h3>Keranjang Panen Kosong</h3>
-          <p>Yuk tanam dan panen sayur atau bumbu di Kebun dulu, lalu jual di sini untuk dapat Koin!</p>
-          <button type="button" class="primary-pill" id="market-go-garden">Ke Kebun Sekarang</button>
+          <h3>Keranjang Kosong</h3>
+          <p>Panen sayur di Kebun dulu ya!</p>
+          <button type="button" class="primary-pill" id="market-go-garden">Ke Kebun</button>
         `;
         empty.querySelector('#market-go-garden').addEventListener('click', () => {
           audio.playClick();
@@ -167,7 +153,7 @@
         meta.className = 'sell-meta';
         meta.innerHTML = `
           <strong>${item.name}</strong>
-          <span class="sell-sub">Stok: <b>${item.qty}</b> · 🪙 ${item.sellPrice}/buah</span>
+          <span class="sell-sub">x${item.qty} · 🪙 ${item.sellPrice}</span>
         `;
         left.appendChild(meta);
 
@@ -177,12 +163,11 @@
         const btnOne = document.createElement('button');
         btnOne.type = 'button';
         btnOne.className = 'btn-soft';
-        btnOne.textContent = `Jual 1 (+${item.sellPrice})`;
+        btnOne.textContent = `Jual 1`;
         btnOne.addEventListener('click', () => {
           const res = sellCrop(state, item.id, 1);
           if (res.ok) {
             audio.playCoin();
-            this._notify(`Terjual 1 ${item.name}! +${res.earnedCoins} Koin.`);
             this._changed();
           }
         });
@@ -193,12 +178,11 @@
           const btnAll = document.createElement('button');
           btnAll.type = 'button';
           btnAll.className = 'btn-gold';
-          btnAll.textContent = `Semua (+${rowTotal})`;
+          btnAll.textContent = `Semua`;
           btnAll.addEventListener('click', () => {
             const res = sellCrop(state, item.id, item.qty);
             if (res.ok) {
               audio.playCoin();
-              this._notify(`Terjual ${res.soldQty} ${item.name}! +${res.earnedCoins} Koin.`);
               this._changed();
             }
           });
@@ -217,7 +201,7 @@
       const sellAllBtn = document.createElement('button');
       sellAllBtn.type = 'button';
       sellAllBtn.className = 'primary-pill full-btn';
-      sellAllBtn.textContent = `🪙 Jual Semua Panen (+${grandTotal} Koin)`;
+      sellAllBtn.textContent = `Jual Semua (+${grandTotal} 🪙)`;
       sellAllBtn.addEventListener('click', () => {
         let earned = 0;
         let count = 0;
@@ -247,14 +231,14 @@
       selectRow.className = 'recipe-select-row';
       const label = document.createElement('label');
       label.setAttribute('for', 'market-recipe-select');
-      label.textContent = '🎯 Belanja untuk Resep:';
+      label.textContent = 'Resep:';
       const select = document.createElement('select');
       select.id = 'market-recipe-select';
       select.className = 'recipe-select';
 
       const defaultOpt = document.createElement('option');
       defaultOpt.value = '';
-      defaultOpt.textContent = '— Pilih resep incaran (opsional) —';
+      defaultOpt.textContent = 'Pilih resep...';
       select.appendChild(defaultOpt);
 
       for (const r of RECIPES) {
@@ -262,7 +246,7 @@
         const opt = document.createElement('option');
         opt.value = r.id;
         opt.textContent =
-          missing.length === 0 ? `✓ ${r.n} (Siap Masak!)` : `${r.n} (Kurang ${missing.length})`;
+          missing.length === 0 ? `✓ ${r.n}` : `${r.n} (-${missing.length})`;
         if (r.id === this.targetRecipeId) opt.selected = true;
         select.appendChild(opt);
       }
@@ -293,7 +277,7 @@
           const have = (state.inventory[id] || 0) >= 1;
           const chip = document.createElement('span');
           chip.className = `req-chip ${have ? 'have' : 'need'}`;
-          chip.textContent = have ? `✓ ${info.name}` : `✕ ${info.name} (🪙${info.buyPrice})`;
+          chip.textContent = have ? `✓ ${info.name}` : `${info.name} · ${info.buyPrice}`;
           chips.appendChild(chip);
         }
         helper.appendChild(chips);
@@ -304,7 +288,7 @@
           const cookBtn = document.createElement('button');
           cookBtn.type = 'button';
           cookBtn.className = 'btn-green full-btn';
-          cookBtn.textContent = `🍲 Bahan Lengkap! Masak ${recipe.n}`;
+          cookBtn.textContent = `Masak ${recipe.n}`;
           cookBtn.addEventListener('click', () => {
             audio.playClick();
             if (this.callbacks.onGoToCook) this.callbacks.onGoToCook(recipe.id);
@@ -316,8 +300,8 @@
           buyAllBtn.type = 'button';
           buyAllBtn.className = `primary-pill full-btn${canAfford ? '' : ' muted-btn'}`;
           buyAllBtn.textContent = canAfford
-            ? `🛒 Beli ${missing.length} Bahan Kurang (🪙 ${totalMissingCost})`
-            : `🪙 Koin Kurang (${state.coins}/${totalMissingCost}) — Panen & Jual dulu!`;
+            ? `Beli ${missing.length} Bahan (🪙 ${totalMissingCost})`
+            : `Koin kurang (${state.coins}/${totalMissingCost})`;
           buyAllBtn.addEventListener('click', () => {
             const res = buyMissingForRecipe(state, recipe.id);
             if (res.ok) {
@@ -381,15 +365,8 @@
         badgeRow.className = 'shop-badges';
         const stockBadge = document.createElement('span');
         stockBadge.className = `stock-pill${stock > 0 ? ' has-stock' : ''}`;
-        stockBadge.textContent = `Stok: ${stock}`;
+        stockBadge.textContent = `x${stock}`;
         badgeRow.appendChild(stockBadge);
-
-        if (item.plantable) {
-          const growTag = document.createElement('span');
-          growTag.className = 'grow-pill';
-          growTag.textContent = '🌱 Kebun';
-          badgeRow.appendChild(growTag);
-        }
 
         card.appendChild(badgeRow);
         card.appendChild(makeThumbCanvas(item.id, 64));
@@ -402,7 +379,7 @@
         const buyBtn = document.createElement('button');
         buyBtn.type = 'button';
         buyBtn.className = `buy-btn${canAfford ? '' : ' cant-afford'}`;
-        buyBtn.textContent = `🪙 ${item.buyPrice} · Beli`;
+        buyBtn.textContent = `🪙 ${item.buyPrice}`;
         buyBtn.addEventListener('click', () => {
           const res = buyIngredient(state, item.id, 1);
           if (res.ok) {

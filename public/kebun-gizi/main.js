@@ -75,7 +75,6 @@
   const elLevel = document.getElementById('farmer-level');
   const elMissionTargets = document.getElementById('mission-targets');
   const elSeedsList = document.getElementById('seeds-list');
-  const elStatus = document.getElementById('status-banner');
   const elToolWater = document.getElementById('tool-water');
   const elToolHarvest = document.getElementById('tool-harvest');
   const elBtnSound = document.getElementById('btn-sound');
@@ -111,11 +110,18 @@
   }
 
   drawIntoCanvas(document.getElementById('farmer-avatar'), sprites.farmerAvatar);
+  drawIntoCanvas(document.getElementById('icon-star'), sprites.starIcon);
+  drawIntoCanvas(document.getElementById('icon-coin'), sprites.coinIcon);
+  drawIntoCanvas(document.getElementById('icon-book'), sprites.bookIcon);
+  drawIntoCanvas(document.getElementById('icon-quiz'), sprites.quizIcon);
   drawIntoCanvas(document.getElementById('icon-water'), sprites.waterTool);
   drawIntoCanvas(document.getElementById('icon-harvest'), sprites.harvestTool);
+  drawIntoCanvas(document.getElementById('icon-nav-kebun'), sprites.navGardenIcon);
+  drawIntoCanvas(document.getElementById('icon-nav-pasar'), sprites.navMarketIcon);
+  drawIntoCanvas(document.getElementById('icon-nav-dapur'), sprites.navKitchenIcon);
 
-  function setStatus(msg) {
-    if (elStatus) elStatus.textContent = msg;
+  function setStatus() {
+    // Status banner intentionally removed to keep the mobile stage spacious and uncluttered.
   }
 
   function switchTab(tab) {
@@ -195,14 +201,20 @@
       const done = state.missionCompletedIds.includes(vegId);
       const chip = document.createElement('div');
       chip.className = `mission-chip${done ? ' done' : ''}`;
+      chip.title = veg.name;
+      chip.setAttribute('aria-label', done ? `${veg.name} selesai` : veg.name);
       const c = document.createElement('canvas');
-      c.width = 40;
-      c.height = 40;
+      c.width = 48;
+      c.height = 48;
       ArtEngine.drawIngredientThumbnail(c, veg.id);
-      const span = document.createElement('span');
-      span.textContent = done ? `✓ ${veg.name}` : veg.name;
       chip.appendChild(c);
-      chip.appendChild(span);
+      if (done) {
+        const check = document.createElement('span');
+        check.className = 'mission-check';
+        check.textContent = '✓';
+        check.setAttribute('aria-hidden', 'true');
+        chip.appendChild(check);
+      }
       elMissionTargets.appendChild(chip);
     }
   }
@@ -265,7 +277,7 @@
   }
 
   function syncSoundUi() {
-    elSoundIcon.textContent = audio.muted ? '🔇' : '🔊';
+    drawIntoCanvas(elSoundIcon, audio.muted ? sprites.soundOffIcon : sprites.soundOnIcon);
     elBtnSound.classList.toggle('muted', audio.muted);
     elBtnSound.setAttribute('aria-pressed', String(!audio.muted));
     elBtnSound.setAttribute('aria-label', audio.muted ? 'Suara mati' : 'Suara aktif');
@@ -308,13 +320,12 @@
   // Modals: Kartu Edukasi Gizi, Buku Gizi, Kuis Gizi
   function openFactModal(veg, isFirstHarvest) {
     document.getElementById('fact-tag').textContent = isFirstHarvest
-      ? 'Panen Pertama! Kartu Gizi Terbuka'
-      : 'Kartu Edukasi Gizi';
+      ? 'Panen Pertama!'
+      : 'Info Gizi';
     document.getElementById('fact-title').textContent = veg.name;
     ArtEngine.drawIngredientThumbnail(document.getElementById('fact-sprite'), veg.id);
 
-    document.getElementById('fact-price').textContent =
-      `🪙 Harga Jual di Pasar: ${veg.sellPrice} Koin · Bisa langsung dimasak!`;
+    document.getElementById('fact-price').textContent = `🪙 ${veg.sellPrice} Koin`;
 
     const nutBox = document.getElementById('fact-nutrients');
     nutBox.innerHTML = '';
@@ -332,9 +343,9 @@
       getRecipeRequiredIngredients(r).includes(veg.id),
     ).map((r) => r.n);
     const recBox = document.getElementById('fact-recipes');
-    recBox.innerHTML = `<strong>Cocok untuk Resep Dapur (${matchingRecipes.length}):</strong> ${matchingRecipes
-      .slice(0, 6)
-      .join(', ')}${matchingRecipes.length > 6 ? ', dan lainnya' : ''}.`;
+    recBox.innerHTML = `<strong>Resep (${matchingRecipes.length}):</strong> ${matchingRecipes
+      .slice(0, 5)
+      .join(', ')}${matchingRecipes.length > 5 ? ', dll.' : ''}`;
 
     document.getElementById('modal-fact').showModal();
   }
@@ -343,7 +354,7 @@
     const grid = document.getElementById('book-grid');
     grid.innerHTML = '';
     document.getElementById('book-progress').textContent =
-      `${state.harvestedIds.length} / ${GARDEN_CROPS.length} Tanaman Nusantara Terkumpul`;
+      `${state.harvestedIds.length} / ${GARDEN_CROPS.length} Terkumpul`;
 
     for (const veg of GARDEN_CROPS) {
       const unlocked = state.harvestedIds.includes(veg.id);

@@ -72,6 +72,7 @@ describe("Kebun Gizi Pixel static assets & nutrition data", () => {
 
     const html = readFileSync(join(dir, "index.html"), "utf8");
     expect(html.includes('type="module"')).toBe(false);
+    expect(html.includes('id="status-banner"')).toBe(false);
     expect(html.includes("./main.js")).toBe(true);
 
     for (const jsFile of [
@@ -447,12 +448,14 @@ describe("Kebun Gizi Pixel static assets & nutrition data", () => {
       vm.runInNewContext(src, sandbox, { filename: file });
     }
     const kg = sandbox.KebunGizi as any;
-    expect(kg.LOGICAL_W).toBe(360);
-    expect(kg.LOGICAL_H).toBe(420);
+    expect(kg.LOGICAL_W).toBe(720);
+    expect(kg.LOGICAL_H).toBe(840);
     expect(kg.GRID_COLS).toBe(3);
     expect(kg.GRID_ROWS).toBe(4);
+    expect(kg.SPRITE_SIZE).toBe(64);
+    expect(kg.HUD_ICON_SIZE).toBe(32);
 
-    // Mock scaled canvas rect (half scale: 180x210 at offset 20, 60)
+    // Mock scaled canvas rect (quarter scale of 720x840 -> 180x210 at offset 20, 60)
     const mockCanvas = {
       width: 0,
       height: 0,
@@ -465,16 +468,35 @@ describe("Kebun Gizi Pixel static assets & nutrition data", () => {
     };
 
     const sprites = new kg.SpriteCache();
+    expect(sprites.seedMound.width).toBe(64);
+    expect(sprites.seedMound.height).toBe(64);
+    expect(sprites.sprouts.leafy.width).toBe(64);
+    expect(sprites.sprouts.vine.height).toBe(64);
+    expect(sprites.youngShoots.bayam.width).toBe(64);
+    expect(sprites.farmerAvatar.width).toBe(32);
+    expect(sprites.farmerAvatar.height).toBe(32);
+    expect(sprites.waterTool.width).toBe(32);
+    expect(sprites.harvestTool.height).toBe(32);
+    expect(sprites.bookIcon.width).toBe(32);
+    expect(sprites.quizIcon.width).toBe(32);
+    expect(sprites.soundOnIcon.width).toBe(32);
+    expect(sprites.soundOffIcon.width).toBe(32);
+    expect(sprites.navGardenIcon.width).toBe(32);
+    expect(sprites.navMarketIcon.width).toBe(32);
+    expect(sprites.navKitchenIcon.width).toBe(32);
+    expect(sprites.starIcon.width).toBe(24);
+    expect(sprites.coinIcon.width).toBe(24);
+
     const renderer = new kg.GardenRenderer(mockCanvas, sprites);
     const p0 = renderer.getPlotRect(0);
     const p11 = renderer.getPlotRect(11);
 
     // Center of plot 0 & plot 11 in client coordinates
     expect(
-      renderer.hitTestPlot(20 + (p0.x + p0.w / 2) * 0.5, 60 + (p0.y + p0.h / 2) * 0.5),
+      renderer.hitTestPlot(20 + (p0.x + p0.w / 2) * 0.25, 60 + (p0.y + p0.h / 2) * 0.25),
     ).toBe(0);
     expect(
-      renderer.hitTestPlot(20 + (p11.x + p11.w / 2) * 0.5, 60 + (p11.y + p11.h / 2) * 0.5),
+      renderer.hitTestPlot(20 + (p11.x + p11.w / 2) * 0.25, 60 + (p11.y + p11.h / 2) * 0.25),
     ).toBe(11);
     // Outside fence (sky area) returns -1
     expect(renderer.hitTestPlot(25, 65)).toBe(-1);
@@ -500,6 +522,7 @@ describe("Kebun Gizi Pixel static assets & nutrition data", () => {
     const css = readFileSync(join(process.cwd(), "public/kebun-gizi/style.css"), "utf8");
 
     expect(html.includes('type="module"')).toBe(false);
+    expect(html.includes('id="status-banner"')).toBe(false);
     for (const id of [
       'id="coin-balance"',
       'id="view-kebun"',

@@ -85,4 +85,49 @@ describe("Buku Cerita Interaktif web module & branching engine", () => {
     expect(telemetry.totalStories).toBe(15);
     expect(telemetry.earnedBadges).toContain("botol_air_wangi");
   });
+
+  it("generates all 8 collectible badges at 64x64 and 2 HUD icons at 32x32", () => {
+    const noopCtx = {
+      imageSmoothingEnabled: false,
+      fillStyle: "",
+      globalCompositeOperation: "",
+      save() {},
+      restore() {},
+      fillRect() {},
+    };
+    const sandbox: Record<string, unknown> = {
+      window: {},
+      document: {
+        createElement() {
+          return {
+            width: 0,
+            height: 0,
+            getContext() {
+              return noopCtx;
+            },
+          };
+        },
+      },
+    };
+    sandbox.globalThis = sandbox;
+    const spritesCode = readFileSync(
+      join(process.cwd(), "public/buku-cerita/story-sprites.js"),
+      "utf8",
+    );
+    vm.runInNewContext(spritesCode, sandbox, { filename: "story-sprites.js" });
+    const pack = sandbox.SiCehatStoryPack as any;
+    expect(pack.ITEM_SPRITE_SIZE).toBe(64);
+    expect(pack.HUD_ICON_SIZE).toBe(32);
+
+    const cache = new pack.StorySpriteCache();
+    expect(Object.keys(cache.items)).toHaveLength(8);
+    for (const canvas of Object.values(cache.items) as Array<{ width: number; height: number }>) {
+      expect(canvas.width).toBe(64);
+      expect(canvas.height).toBe(64);
+    }
+    expect(cache.hudBook.width).toBe(32);
+    expect(cache.hudBook.height).toBe(32);
+    expect(cache.hudBackpack.width).toBe(32);
+    expect(cache.hudBackpack.height).toBe(32);
+  });
 });

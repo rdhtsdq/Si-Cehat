@@ -130,12 +130,18 @@ body {
 .stat-pill {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 3px 8px;
+  gap: 4px;
+  padding: 3px 8px 3px 6px;
   border-radius: 999px;
   font-size: 12px;
   font-weight: 800;
   white-space: nowrap;
+}
+
+.stat-sprite {
+  width: 15px;
+  height: 15px;
+  display: block;
 }
 
 .stat-points {
@@ -165,11 +171,23 @@ body {
   border: 2px solid var(--wood-border);
   background: var(--paper);
   box-shadow: 0 2px 0 var(--wood-shadow);
-  font-size: 18px;
+  padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+}
+
+.top-icon-quiz {
+  background: #fff7dc;
+  border-color: #e6ba53;
+  box-shadow: 0 2px 0 #c9962c;
+}
+
+.top-btn-sprite {
+  width: 24px;
+  height: 24px;
+  display: block;
 }
 
 .top-icon-btn:active {
@@ -180,20 +198,6 @@ body {
 .top-icon-btn.muted {
   background: #efe3cc;
   opacity: 0.72;
-}
-
-/* Toast Status Banner */
-.status-banner {
-  flex: 0 0 auto;
-  background: #3d2415;
-  color: #fff9ec;
-  padding: 6px 12px;
-  font-size: 12px;
-  font-weight: 700;
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* Main Stage Stack */
@@ -224,7 +228,7 @@ body {
 
 /* ==================== TAB 1: KEBUN ==================== */
 .kebun-view {
-  background: linear-gradient(180deg, #53b2e8 0%, #8dd8fa 26%, #73bf56 26%, #64b049 100%);
+  background: linear-gradient(180deg, #74c5f0 0%, #c6eefc 24%, #8dd16c 34%, #6db852 100%);
 }
 
 .mission-strip {
@@ -232,21 +236,21 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  padding: 6px 10px;
-  background: rgba(255, 249, 236, 0.94);
+  gap: 8px;
+  padding: 5px 10px;
+  background: rgba(255, 249, 236, 0.96);
   border-bottom: 2px solid var(--wood-border);
 }
 
 .mission-strip-head {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 6px;
   flex-shrink: 0;
 }
 
 .mission-title {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 900;
   color: var(--ink);
   line-height: 1.1;
@@ -259,45 +263,54 @@ body {
   background: var(--green-soft);
   border: 1px solid #96d3ad;
   border-radius: 999px;
-  padding: 1px 6px;
+  padding: 2px 7px;
   width: fit-content;
 }
 
 .mission-targets {
   display: flex;
   align-items: center;
-  gap: 5px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.mission-targets::-webkit-scrollbar {
-  display: none;
+  gap: 6px;
 }
 
 .mission-chip {
+  position: relative;
   flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: var(--paper);
+  border: 2px solid #e8cf9b;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 7px;
-  border-radius: 10px;
-  background: var(--paper);
-  border: 1.5px solid #e8cf9b;
-  font-size: 11px;
-  font-weight: 800;
-  white-space: nowrap;
+  justify-content: center;
 }
 
 .mission-chip.done {
   background: var(--green-soft);
   border-color: var(--green);
-  color: var(--green);
 }
 
 .mission-chip canvas {
-  width: 20px;
-  height: 20px;
+  width: 26px;
+  height: 26px;
+}
+
+.mission-check {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--green);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #fff;
 }
 
 .garden-canvas-wrap {
@@ -307,7 +320,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 4px;
+  padding: 6px 8px;
   overflow: hidden;
 }
 
@@ -318,7 +331,9 @@ body {
   max-height: 100%;
   aspect-ratio: 360 / 420;
   display: block;
-  border-radius: 14px;
+  border-radius: 16px;
+  border: 2.5px solid rgba(90, 52, 22, 0.24);
+  box-shadow: 0 6px 18px rgba(43, 27, 18, 0.16);
   touch-action: none;
   cursor: pointer;
 }
@@ -328,8 +343,8 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 8px;
-  background: rgba(255, 249, 236, 0.97);
+  padding: 6px 8px;
+  background: rgba(255, 249, 236, 0.98);
   border-top: 2.5px solid var(--wood-border);
 }
 
@@ -353,6 +368,14 @@ body {
   gap: 2px;
   font: 800 11px/1 inherit;
   cursor: pointer;
+  transition: transform 0.1s ease;
+}
+
+.tool-btn:active,
+.seed-card:active,
+.nav-tab:active,
+.recipe-card:active {
+  transform: translateY(1px);
 }
 
 .tool-btn.active {
@@ -389,8 +412,14 @@ body {
   gap: 6px;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
-  padding: 2px 2px 4px;
-  scrollbar-width: thin;
+  padding: 6px 10px 6px 2px;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 92%, transparent 100%);
+  mask-image: linear-gradient(90deg, #000 0%, #000 92%, transparent 100%);
+}
+
+.seeds-scroll::-webkit-scrollbar {
+  display: none;
 }
 
 .seed-card {
@@ -410,6 +439,7 @@ body {
   padding: 3px;
   cursor: pointer;
   font: 800 10px/1.1 inherit;
+  transition: transform 0.1s ease;
 }
 
 .seed-card.active {
@@ -432,7 +462,7 @@ body {
 
 .seed-stock-badge {
   position: absolute;
-  top: -4px;
+  top: -5px;
   right: -4px;
   background: var(--green);
   color: #fff;
@@ -441,6 +471,7 @@ body {
   padding: 1px 5px;
   border-radius: 999px;
   border: 1.5px solid #fff;
+  z-index: 2;
 }
 
 /* ==================== TAB 2: PASAR PENJUAL ==================== */
@@ -479,7 +510,6 @@ body {
   color: var(--ink-muted);
 }
 
-.coin-pill-lg,
 .stars-pill {
   display: inline-flex;
   align-items: center;
@@ -489,15 +519,6 @@ body {
   font-size: 14px;
   font-weight: 900;
   white-space: nowrap;
-}
-
-.coin-pill-lg {
-  background: #fff0b3;
-  color: #8a5600;
-  border: 2px solid #e6b422;
-}
-
-.stars-pill {
   background: #fff0b3;
   color: #b25c00;
   border: 2px solid #e8aa20;
@@ -1169,9 +1190,10 @@ body {
   box-shadow: 0 3px 0 var(--orange-deep);
 }
 
-.nav-icon {
-  font-size: 20px;
-  line-height: 1;
+.nav-sprite {
+  width: 24px;
+  height: 24px;
+  display: block;
 }
 
 .nav-badge {

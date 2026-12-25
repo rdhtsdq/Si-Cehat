@@ -174,18 +174,15 @@
       head.className = 'kitchen-head';
       head.innerHTML = `
         <div class="kitchen-title-row">
-          <div>
-            <h2 class="section-heading">Dapur Nusantara</h2>
-            <p class="section-sub">Masak 31 resep lokal dari hasil kebun & pasar</p>
-          </div>
+          <h2 class="section-heading">Dapur</h2>
           <div class="stars-pill" aria-label="Total bintang dapur">
             <span>★</span><strong>${totalStars}/${RECIPES.length * 3}</strong>
           </div>
         </div>
         <div class="filter-pills" role="tablist" aria-label="Filter Resep">
-          <button type="button" class="filter-pill${this.filter === 'all' ? ' active' : ''}" data-filter="all">Semua (${RECIPES.length})</button>
-          <button type="button" class="filter-pill${this.filter === 'ready' ? ' active' : ''}" data-filter="ready">🍲 Siap Masak (${readyCount})</button>
-          <button type="button" class="filter-pill${this.filter === 'unstarred' ? ' active' : ''}" data-filter="unstarred">☆ Belum 3★</button>
+          <button type="button" class="filter-pill${this.filter === 'all' ? ' active' : ''}" data-filter="all">Semua</button>
+          <button type="button" class="filter-pill${this.filter === 'ready' ? ' active' : ''}" data-filter="ready">Siap (${readyCount})</button>
+          <button type="button" class="filter-pill${this.filter === 'unstarred' ? ' active' : ''}" data-filter="unstarred">Belum 3★</button>
         </div>
       `;
       head.querySelectorAll('[data-filter]').forEach((btn) => {
@@ -215,16 +212,13 @@
         const empty = document.createElement('div');
         empty.className = 'empty-card';
         empty.innerHTML = `
-          <div class="empty-emoji" aria-hidden="true">🍲</div>
-          <h3>${this.filter === 'ready' ? 'Belum Ada Resep yang Siap' : 'Semua Resep Sudah 3 Bintang!'}</h3>
+          <h3>${this.filter === 'ready' ? 'Belum Ada yang Siap' : 'Semua Resep 3★!'}</h3>
           <p>${
             this.filter === 'ready'
-              ? 'Panen sayur di Kebun lalu jual dan beli bahan pelengkap di Pasar untuk mulai memasak!'
-              : 'Hebat sekali! Kamu sudah menguasai seluruh 31 resep Nusantara.'
+              ? 'Panen di Kebun atau beli bahan di Pasar dulu ya.'
+              : 'Hebat! Semua resep sudah selesai.'
           }</p>
-          <button type="button" class="primary-pill" id="kitchen-empty-cta">${
-            this.filter === 'ready' ? 'Lihat Semua Resep' : 'Tampilkan Semua'
-          }</button>
+          <button type="button" class="primary-pill" id="kitchen-empty-cta">Lihat Semua</button>
         `;
         empty.querySelector('#kitchen-empty-cta').addEventListener('click', () => {
           audio.playClick();
@@ -257,19 +251,11 @@
 
         const statusBadge = document.createElement('span');
         statusBadge.className = `recipe-status ${isReady ? 'is-ready' : 'is-missing'}`;
-        statusBadge.textContent = isReady ? '✓ Siap Masak' : `Kurang ${missing.length} bahan`;
+        statusBadge.textContent = isReady ? '✓ Siap' : `-${missing.length}`;
 
         const title = document.createElement('strong');
         title.className = 'recipe-name';
         title.textContent = r.n;
-
-        const origin = document.createElement('small');
-        origin.className = 'recipe-origin';
-        origin.textContent = r.asal;
-
-        const gizi = document.createElement('small');
-        gizi.className = 'recipe-gizi';
-        gizi.textContent = r.gizi;
 
         const starEl = document.createElement('span');
         starEl.className = 'recipe-stars';
@@ -279,8 +265,6 @@
         card.appendChild(statusBadge);
         card.appendChild(thumb);
         card.appendChild(title);
-        card.appendChild(origin);
-        card.appendChild(gizi);
         card.appendChild(starEl);
 
         card.addEventListener('click', () => {
@@ -339,12 +323,12 @@
         textWrap.className = 'prep-ing-text';
         textWrap.innerHTML = `
           <strong>${info.name}</strong>
-          <small>${info.plantable ? '🌱 Dari Kebun / Pasar' : '🏪 Beli di Pasar'} · 🪙 ${info.buyPrice}</small>
+          <small>🪙 ${info.buyPrice}</small>
         `;
 
         const pill = document.createElement('span');
         pill.className = `prep-stock-pill ${have ? 'ok' : 'no'}`;
-        pill.textContent = have ? `✓ Stok ${stock}` : 'Kurang';
+        pill.textContent = have ? `x${stock}` : 'Kurang';
 
         row.appendChild(icon);
         row.appendChild(textWrap);
@@ -355,8 +339,8 @@
       const actionBtn = document.getElementById('prep-primary-btn');
       actionBtn.className = isReady ? 'btn-green full-btn' : 'primary-pill full-btn';
       actionBtn.textContent = isReady
-        ? '🔥 Mulai Masak Sekarang!'
-        : `🛒 Beli ${missing.length} Bahan Kurang di Pasar (🪙 ${missingCost})`;
+        ? 'Mulai Masak'
+        : `Beli Bahan (🪙 ${missingCost})`;
 
       actionBtn.onclick = () => {
         audio.playClick();
