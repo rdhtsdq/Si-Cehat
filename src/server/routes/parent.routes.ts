@@ -25,6 +25,10 @@ import {
   normalizeMediaUrlForStorage,
   withResolvedEducationMedia,
 } from "../services/media-storage";
+import {
+  normalizeRecipeCategory,
+  serializeRecipe,
+} from "../utils/recipe-helpers";
 
 export const parentRoutes = new Hono();
 
@@ -1417,35 +1421,34 @@ parentRoutes.delete("/food-diary/:id", async (c) => {
 
 // 6. GET /api/recipes & GET /api/recipes/:id
 parentRoutes.get("/recipes", async (c) => {
-  const category = c.req.query("category");
+  const category = normalizeRecipeCategory(c.req.query("category"));
   const search = c.req.query("search");
 
   try {
     const conditions = [];
-    if (category && category !== "semua") {
-      conditions.push(eq(recipes.category, category.toLowerCase()));
+    if (category) {
+      if (category === "camilan") {
+        conditions.push(
+          or(eq(recipes.category, "camilan"), eq(recipes.category, "cemilan"))
+        );
+      } else {
+        conditions.push(eq(recipes.category, category));
+      }
     }
     if (search && search.trim().length > 0) {
-      conditions.push(ilike(recipes.title, `%${search.trim()}%`));
+      const pattern = `%${search.trim()}%`;
+      conditions.push(
+        or(ilike(recipes.title, pattern), ilike(recipes.description, pattern))
+      );
     }
 
-    const recipeList = await drizzleDb
-      .select({
-        id: recipes.id,
-        title: recipes.title,
-        category: recipes.category,
-        description: recipes.description,
-        caloriesKkal: recipes.caloriesKkal,
-        carbsGram: recipes.carbsGram,
-        proteinGram: recipes.proteinGram,
-        fatGram: recipes.fatGram,
-        fiberGram: recipes.fiberGram,
-        sugarGram: recipes.sugarGram,
-        imageUrl: recipes.imageUrl,
-      })
+    const recipeRows = await drizzleDb
+      .select()
       .from(recipes)
       .where(conditions.length > 0 ? and(...conditions) : undefined)
       .orderBy(asc(recipes.createdAt));
+
+    const recipeList = recipeRows.map(serializeRecipe);
 
     return c.json({
       recipes: recipeList,
@@ -1474,37 +1477,8 @@ parentRoutes.get("/recipes/:id", async (c) => {
       return c.json({ error: { message: "Resep tidak ditemukan." } }, 404);
     }
 
-    let ingredientsList: string[] = [];
-    let instructionsList: string[] = [];
-
-    try {
-      ingredientsList = JSON.parse(recipe.ingredients);
-    } catch {
-      ingredientsList = [recipe.ingredients];
-    }
-
-    try {
-      instructionsList = JSON.parse(recipe.instructions);
-    } catch {
-      instructionsList = [recipe.instructions];
-    }
-
     return c.json({
-      recipe: {
-        id: recipe.id,
-        title: recipe.title,
-        category: recipe.category,
-        description: recipe.description,
-        caloriesKkal: recipe.caloriesKkal,
-        carbsGram: recipe.carbsGram,
-        proteinGram: recipe.proteinGram,
-        fatGram: recipe.fatGram,
-        fiberGram: recipe.fiberGram,
-        sugarGram: recipe.sugarGram,
-        imageUrl: recipe.imageUrl,
-        ingredients: ingredientsList,
-        instructions: instructionsList,
-      },
+      recipe: serializeRecipe(recipe),
     });
   } catch (error) {
     console.error("Get recipe detail error:", error);
@@ -1579,19 +1553,12 @@ parentRoutes.get("/meal-plan", async (c) => {
     }
 
     // 3. Load recipes & recommended menus from database
-    const dbRecipes = await drizzleDb
-      .select({
-        id: recipes.id,
-        title: recipes.title,
-        category: recipes.category,
-        caloriesKkal: recipes.caloriesKkal,
-        carbsGram: recipes.carbsGram,
-        proteinGram: recipes.proteinGram,
-        fiberGram: recipes.fiberGram,
-        imageUrl: recipes.imageUrl,
-      })
+    const dbRecipeRows = await drizzleDb
+      .select()
       .from(recipes)
-      .limit(20);
+      .orderBy(asc(recipes.createdAt))
+      .limit(50);
+    const dbRecipes = dbRecipeRows.map(serializeRecipe);
 
     const dbRecommendedMenus = await drizzleDb
       .select()
@@ -2138,6 +2105,7 @@ parentRoutes.get("/meal-plan", async (c) => {
       childName: targetChild?.name || "Anak",
       targetCalories,
       recommendedMenus: finalRecommended,
+      recipes: dbRecipes,
       weeklyPlan,
     });
   } catch (error) {

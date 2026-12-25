@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { cors } from "hono/cors";
 import { appLogger } from "./middleware/logger";
 import {
   apiRateLimiter,
@@ -17,6 +18,17 @@ import { mediaRoutes } from "./routes/media.routes";
 
 export const apiApp = new Hono()
   .basePath("/api")
+  // 0. CORS support for cross-origin mobile web / PWA clients
+  .use(
+    "*",
+    cors({
+      origin: (origin) => origin || "*",
+      allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+      allowHeaders: ["Content-Type", "Authorization", "Accept"],
+      credentials: true,
+      maxAge: 86400,
+    })
+  )
   // 1. Request logging for all API calls
   .use("*", appLogger())
   // 2. Global API rate limit (120 req/min per IP, excludes /health & /media)
