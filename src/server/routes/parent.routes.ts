@@ -25,6 +25,10 @@ import {
   normalizeMediaUrlForStorage,
   withResolvedEducationMedia,
 } from "../services/media-storage";
+import {
+  normalizeRecipeCategory,
+  serializeRecipe,
+} from "../utils/recipe-helpers";
 
 export const parentRoutes = new Hono();
 
@@ -826,7 +830,7 @@ parentRoutes.delete("/tracker/growth/:id", async (c) => {
 });
 
 // 4b. GET, POST, DELETE /api/tracker/activities
-const createActivitySchema = z.object({
+export const createActivitySchema = z.object({
   childId: z.string().min(1, "childId harus diisi"),
   date: z
     .string()
@@ -834,10 +838,43 @@ const createActivitySchema = z.object({
     .optional(),
   title: z.string().trim().min(2, "Judul aktivitas minimal 2 karakter"),
   category: z.string().default("Aktivitas Fisik"),
-  durationMinutes: z.number().int().min(1).max(720).default(30),
+  durationMinutes: z.number().int().min(0).max(720).default(0),
   intensity: z.enum(["Ringan", "Sedang", "Kuat"]).default("Sedang"),
   notes: z.string().trim().optional(),
+  loggedBy: z.enum(["parent", "child"]).default("parent"),
 });
+
+export function summarizeActivities(
+  list: ReadonlyArray<{
+    category: string;
+    durationMinutes: number | null;
+    loggedBy?: string | null;
+  }>,
+  waterGlasses: number
+) {
+  const totalMinutes = list
+    .filter((a) => a.category === "Aktivitas Fisik")
+    .reduce((acc, curr) => acc + (curr.durationMinutes || 0), 0);
+
+  const targetMinutes = 60;
+  let status = "Kurang Aktif";
+  if (totalMinutes >= 60) {
+    status = "Sangat Aktif";
+  } else if (totalMinutes >= 30) {
+    status = "Cukup Aktif";
+  }
+
+  const childLoggedCount = list.filter((a) => a.loggedBy === "child").length;
+
+  return {
+    totalMinutes,
+    targetMinutes,
+    waterGlasses,
+    status,
+    percentage: Math.min(100, Math.round((totalMinutes / targetMinutes) * 100)),
+    childLoggedCount,
+  };
+}
 
 parentRoutes.get("/tracker/activities", async (c) => {
   const session = await getSession(c);
@@ -858,6 +895,17 @@ parentRoutes.get("/tracker/activities", async (c) => {
       .limit(1);
     if (!first) return c.json({ activities: [], summary: null });
     childId = first.id;
+  } else if (session.user.role !== "ADMIN") {
+    const [owned] = await drizzleDb
+      .select({ id: children.id })
+      .from(children)
+      .where(
+        and(eq(children.id, childId), eq(children.guardianId, session.user.id))
+      )
+      .limit(1);
+    if (!owned) {
+      return c.json({ error: { message: "Anak tidak ditemukan." } }, 404);
+    }
   }
 
   try {
@@ -872,10 +920,6 @@ parentRoutes.get("/tracker/activities", async (c) => {
       )
       .orderBy(desc(activityLogs.createdAt));
 
-    const totalMinutes = list
-      .filter((a) => a.category === "Aktivitas Fisik")
-      .reduce((acc, curr) => acc + (curr.durationMinutes || 0), 0);
-
     const [progress] = await drizzleDb
       .select()
       .from(dailyProgresses)
@@ -888,13 +932,6 @@ parentRoutes.get("/tracker/activities", async (c) => {
       .limit(1);
 
     const waterGlasses = progress?.waterGlasses ?? 0;
-    const targetMinutes = 60;
-    let status = "Kurang Aktif";
-    if (totalMinutes >= 60) {
-      status = "Sangat Aktif";
-    } else if (totalMinutes >= 30) {
-      status = "Cukup Aktif";
-    }
 
     return c.json({
       activities: list.map((a) => ({
@@ -906,15 +943,10 @@ parentRoutes.get("/tracker/activities", async (c) => {
         durationMinutes: a.durationMinutes,
         intensity: a.intensity,
         notes: a.notes,
+        loggedBy: a.loggedBy,
         createdAt: a.createdAt,
       })),
-      summary: {
-        totalMinutes,
-        targetMinutes,
-        waterGlasses,
-        status,
-        percentage: Math.min(100, Math.round((totalMinutes / targetMinutes) * 100)),
-      },
+      summary: summarizeActivities(list, waterGlasses),
     });
   } catch (error) {
     console.error("Get activities error:", error);
@@ -937,9 +969,22 @@ parentRoutes.post("/tracker/activities", async (c) => {
     );
   }
 
-  const { childId, date, title, category, durationMinutes, intensity, notes } = parsed.data;
+  const { childId, date, title, category, durationMinutes, intensity, notes, loggedBy } = parsed.data;
   const dateStr = date || new Date().toISOString().slice(0, 10);
   const targetDate = new Date(`${dateStr.slice(0, 10)}T00:00:00.000Z`);
+
+  if (session.user.role !== "ADMIN") {
+    const [owned] = await drizzleDb
+      .select({ id: children.id })
+      .from(children)
+      .where(
+        and(eq(children.id, childId), eq(children.guardianId, session.user.id))
+      )
+      .limit(1);
+    if (!owned) {
+      return c.json({ error: { message: "Anak tidak ditemukan." } }, 404);
+    }
+  }
 
   try {
     const [created] = await drizzleDb
@@ -952,6 +997,7 @@ parentRoutes.post("/tracker/activities", async (c) => {
         durationMinutes,
         intensity,
         notes: notes || null,
+        loggedBy,
       })
       .returning();
 
@@ -1004,6 +1050,7 @@ parentRoutes.post("/tracker/activities", async (c) => {
         durationMinutes: created.durationMinutes,
         intensity: created.intensity,
         notes: created.notes,
+        loggedBy: created.loggedBy,
         createdAt: created.createdAt,
       },
     });
@@ -1374,35 +1421,34 @@ parentRoutes.delete("/food-diary/:id", async (c) => {
 
 // 6. GET /api/recipes & GET /api/recipes/:id
 parentRoutes.get("/recipes", async (c) => {
-  const category = c.req.query("category");
+  const category = normalizeRecipeCategory(c.req.query("category"));
   const search = c.req.query("search");
 
   try {
     const conditions = [];
-    if (category && category !== "semua") {
-      conditions.push(eq(recipes.category, category.toLowerCase()));
+    if (category) {
+      if (category === "camilan") {
+        conditions.push(
+          or(eq(recipes.category, "camilan"), eq(recipes.category, "cemilan"))
+        );
+      } else {
+        conditions.push(eq(recipes.category, category));
+      }
     }
     if (search && search.trim().length > 0) {
-      conditions.push(ilike(recipes.title, `%${search.trim()}%`));
+      const pattern = `%${search.trim()}%`;
+      conditions.push(
+        or(ilike(recipes.title, pattern), ilike(recipes.description, pattern))
+      );
     }
 
-    const recipeList = await drizzleDb
-      .select({
-        id: recipes.id,
-        title: recipes.title,
-        category: recipes.category,
-        description: recipes.description,
-        caloriesKkal: recipes.caloriesKkal,
-        carbsGram: recipes.carbsGram,
-        proteinGram: recipes.proteinGram,
-        fatGram: recipes.fatGram,
-        fiberGram: recipes.fiberGram,
-        sugarGram: recipes.sugarGram,
-        imageUrl: recipes.imageUrl,
-      })
+    const recipeRows = await drizzleDb
+      .select()
       .from(recipes)
       .where(conditions.length > 0 ? and(...conditions) : undefined)
       .orderBy(asc(recipes.createdAt));
+
+    const recipeList = recipeRows.map(serializeRecipe);
 
     return c.json({
       recipes: recipeList,
@@ -1431,37 +1477,8 @@ parentRoutes.get("/recipes/:id", async (c) => {
       return c.json({ error: { message: "Resep tidak ditemukan." } }, 404);
     }
 
-    let ingredientsList: string[] = [];
-    let instructionsList: string[] = [];
-
-    try {
-      ingredientsList = JSON.parse(recipe.ingredients);
-    } catch {
-      ingredientsList = [recipe.ingredients];
-    }
-
-    try {
-      instructionsList = JSON.parse(recipe.instructions);
-    } catch {
-      instructionsList = [recipe.instructions];
-    }
-
     return c.json({
-      recipe: {
-        id: recipe.id,
-        title: recipe.title,
-        category: recipe.category,
-        description: recipe.description,
-        caloriesKkal: recipe.caloriesKkal,
-        carbsGram: recipe.carbsGram,
-        proteinGram: recipe.proteinGram,
-        fatGram: recipe.fatGram,
-        fiberGram: recipe.fiberGram,
-        sugarGram: recipe.sugarGram,
-        imageUrl: recipe.imageUrl,
-        ingredients: ingredientsList,
-        instructions: instructionsList,
-      },
+      recipe: serializeRecipe(recipe),
     });
   } catch (error) {
     console.error("Get recipe detail error:", error);
@@ -1536,19 +1553,12 @@ parentRoutes.get("/meal-plan", async (c) => {
     }
 
     // 3. Load recipes & recommended menus from database
-    const dbRecipes = await drizzleDb
-      .select({
-        id: recipes.id,
-        title: recipes.title,
-        category: recipes.category,
-        caloriesKkal: recipes.caloriesKkal,
-        carbsGram: recipes.carbsGram,
-        proteinGram: recipes.proteinGram,
-        fiberGram: recipes.fiberGram,
-        imageUrl: recipes.imageUrl,
-      })
+    const dbRecipeRows = await drizzleDb
+      .select()
       .from(recipes)
-      .limit(20);
+      .orderBy(asc(recipes.createdAt))
+      .limit(50);
+    const dbRecipes = dbRecipeRows.map(serializeRecipe);
 
     const dbRecommendedMenus = await drizzleDb
       .select()
@@ -2095,6 +2105,7 @@ parentRoutes.get("/meal-plan", async (c) => {
       childName: targetChild?.name || "Anak",
       targetCalories,
       recommendedMenus: finalRecommended,
+      recipes: dbRecipes,
       weeklyPlan,
     });
   } catch (error) {

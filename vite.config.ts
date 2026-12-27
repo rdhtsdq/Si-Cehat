@@ -47,6 +47,15 @@ function honoDevPlugin(): Plugin {
   return {
     name: "hono-dev-middleware",
     configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        if (req.url === "/kebun-gizi" || req.url === "/kebun-gizi/") {
+          req.url = "/kebun-gizi/index.html";
+        } else if (req.url === "/buku-cerita" || req.url === "/buku-cerita/") {
+          req.url = "/buku-cerita/index.html";
+        }
+        next();
+      });
+
       server.middlewares.use(async (req, res, next) => {
         if (!req.url || !req.url.startsWith("/api")) {
           return next();

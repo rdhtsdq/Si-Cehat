@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Buku Cerita Interaktif — Si Cehat</title>
+  <link rel="stylesheet" href="./assets/styles/layered-scene.css">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- TOP FLOATING BAR -->
+    <header class="top-bar panel">
+      <div class="brand-group">
+        <div class="brand-badge" aria-hidden="true">
+          <canvas id="hud-book-icon" width="32" height="32" class="pixel-art hud-pixel-icon"></canvas>
+        </div>
+        <div>
+          <h1 class="brand-title">Buku Cerita Detektif Gizi</h1>
+          <p class="brand-sub" id="library-progress-text">0 / 15 Cerita Selesai • Rara &amp; Dito</p>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button type="button" class="pill-btn" id="btn-inventory" aria-label="Buka Tas Lencana">
+          <canvas id="hud-bag-icon" width="32" height="32" class="pixel-art btn-pixel-icon" aria-hidden="true"></canvas>
+          <span>Tas Lencana (<strong id="inv-count">0</strong>/8)</span>
+        </button>
+        <button type="button" class="pill-btn icon-only" id="btn-sound" aria-label="Suara aktif" aria-pressed="true">
+          <span id="sound-icon" aria-hidden="true">🔊</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- STATS STRIP -->
+    <section class="stats-strip" id="stats-strip" aria-label="Statistik Kebiasaan Baik"></section>
+
+    <!-- VIEW 1: IDLE / LIBRARY -->
+    <main id="view-library" class="view-section">
+      <nav class="topic-tabs" id="topic-tabs" role="tablist" aria-label="Kategori Cerita"></nav>
+      <div class="stories-grid" id="stories-grid"></div>
+    </main>
+
+    <!-- VIEW 2: NODE_VIEW / ENDING -->
+    <main id="view-reader" class="view-section" hidden>
+      <div class="reader-nav">
+        <button type="button" class="secondary-pill" id="btn-back-library">
+          ← Kembali ke Daftar Cerita
+        </button>
+        <span class="topic-chip" id="reader-topic-chip">Minuman &amp; gula</span>
+      </div>
+
+      <article class="reader-card panel">
+        <div class="reader-visual-col">
+          <div class="scene-stage" id="scene-stage" data-mood="normal">
+            <div class="sceneArt" id="scene-art" role="img" aria-label="Ilustrasi adegan"></div>
+            <div class="scene-overlay-secondary" id="scene-secondary" hidden>
+              <canvas id="scene-secondary-canvas" width="64" height="64" class="pixel-art overlay-pixel-canvas" aria-hidden="true"></canvas>
+            </div>
+            <span class="scene-tag-pill" id="scene-caption"></span>
+            <div class="scene-overlay-badge" id="scene-primary" hidden>
+              <canvas id="scene-primary-canvas" width="64" height="64" class="pixel-art overlay-pixel-canvas" aria-hidden="true"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="reader-content-col">
+          <div class="phase-row">
+            <span class="phase-pill" id="node-phase">Investigasi</span>
+            <span class="story-heading" id="reader-story-title"></span>
+          </div>
+          <h2 class="node-title" id="node-title"></h2>
+          <div class="node-text-card">
+            <p class="node-text" id="node-text"></p>
+          </div>
+
+          <!-- Choices (NODE_VIEW) -->
+          <div class="choices-list" id="choices-list"></div>
+
+          <!-- Ending Box (ENDING) -->
+          <div class="ending-box" id="ending-box" hidden>
+            <div class="ending-meta" id="ending-rewards"></div>
+            <div class="ending-unlocks" id="ending-unlocks" hidden>
+              <p class="unlocks-label">Cerita terhubung yang bisa langsung kamu coba:</p>
+              <div class="unlocks-buttons" id="unlocks-buttons"></div>
+            </div>
+            <div class="ending-actions">
+              <button type="button" class="secondary-pill" id="btn-replay-story">
+                Baca Ulang
+              </button>
+              <button type="button" class="primary-pill" id="btn-finish-story">
+                Pilih Cerita Lain
+              </button>
+            </div>
+          </div>
+        </div>
+      </article>
+    </main>
+  </div>
+
+  <!-- MODAL: TAS LENCANA & KONSEP -->
+  <dialog id="modal-inventory" class="story-modal" aria-labelledby="inv-modal-title">
+    <div class="modal-card panel">
+      <div class="modal-head">
+        <div>
+          <h2 id="inv-modal-title">Tas Lencana &amp; Penemuan</h2>
+          <p class="modal-sub" id="inv-modal-sub">Kumpulkan item untuk membuka jalur rahasia di cerita lain!</p>
+        </div>
+        <button type="button" class="modal-close" data-close="modal-inventory" aria-label="Tutup">×</button>
+      </div>
+      <div class="inv-grid" id="inv-grid"></div>
+      <div class="modal-footer">
+        <button type="button" class="danger-link" id="btn-reset-progress">Ulangi Semua Progres Cerita</button>
+        <button type="button" class="primary-pill" data-close="modal-inventory">Tutup</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script defer src="./story-data.js"></script>
+  <script defer src="./story-sprites.js"></script>
+  <script defer src="./story-engine.js"></script>
+  <script defer src="./main.js"></script>
+</body>
+</html>
