@@ -1630,6 +1630,16 @@ const articleSchema = z.object({
   audioUrl: z.string().trim().optional().nullable().or(z.literal("")),
   speakerOrSource: z.string().trim().optional().nullable().or(z.literal("")),
   imageUrl: z.string().trim().optional().nullable().or(z.literal("")),
+  externalUrl: z
+    .string()
+    .trim()
+    .refine(
+      (val) => val === "" || /^https?:\/\/.+/i.test(val),
+      "Link eksternal harus diawali http:// atau https://"
+    )
+    .optional()
+    .nullable()
+    .or(z.literal("")),
 });
 
 const updateArticleSchema = articleSchema.partial();
@@ -1838,6 +1848,7 @@ adminRoutes.post("/education", async (c) => {
         audioUrl: parsed.data.audioUrl ? parsed.data.audioUrl : null,
         speakerOrSource: parsed.data.speakerOrSource ? parsed.data.speakerOrSource : "Kemenkes RI & IDAI",
         imageUrl: normalizeMediaUrlForStorage(parsed.data.imageUrl, baseUrl),
+        externalUrl: parsed.data.externalUrl ? parsed.data.externalUrl : null,
       })
       .returning();
 
@@ -1924,6 +1935,9 @@ adminRoutes.put("/education/:id", async (c) => {
         : undefined;
     if (normalizedImageUrl !== undefined)
       updateData.imageUrl = normalizedImageUrl;
+
+    if (parsed.data.externalUrl !== undefined)
+      updateData.externalUrl = parsed.data.externalUrl ? parsed.data.externalUrl : null;
 
     const [article] = await drizzleDb
       .update(educationArticles)
