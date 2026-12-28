@@ -111,6 +111,7 @@ interface ArticleItem {
   audioUrl?: string | null;
   speakerOrSource?: string | null;
   imageUrl?: string | null;
+  externalUrl?: string | null;
   publishedAt?: string;
 }
 
@@ -381,6 +382,7 @@ export default function AdminDashboardClient({
     audioUrl: "",
     speakerOrSource: "Kemenkes RI & IDAI",
     imageUrl: "",
+    externalUrl: "",
   });
   const [videoUploading, setVideoUploading] = useState(false);
   const [videoUploadProgress, setVideoUploadProgress] = useState(0);
@@ -388,6 +390,11 @@ export default function AdminDashboardClient({
   const [thumbnailUploading, setThumbnailUploading] = useState(false);
   const [thumbnailUploadProgress, setThumbnailUploadProgress] = useState(0);
   const [thumbnailUploadError, setThumbnailUploadError] = useState<string | null>(null);
+  const [thumbnailAttachmentName, setThumbnailAttachmentName] = useState<string | null>(null);
+  const [thumbnailDragActive, setThumbnailDragActive] = useState(false);
+  const [recipeImageUploading, setRecipeImageUploading] = useState(false);
+  const [recipeImageUploadProgress, setRecipeImageUploadProgress] = useState(0);
+  const [recipeImageUploadError, setRecipeImageUploadError] = useState<string | null>(null);
   const [copiedMediaUrl, setCopiedMediaUrl] = useState<"video" | "thumbnail" | null>(null);
 
   // Consultations State
@@ -941,6 +948,8 @@ export default function AdminDashboardClient({
     setThumbnailUploading(false);
     setThumbnailUploadProgress(0);
     setThumbnailUploadError(null);
+    setThumbnailAttachmentName(null);
+    setThumbnailDragActive(false);
     setCopiedMediaUrl(null);
   }
 
@@ -1016,27 +1025,65 @@ export default function AdminDashboardClient({
     }
   }
 
-  async function handleEducationThumbnailFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-
+  async function uploadEducationThumbnailFile(file: File) {
     setThumbnailUploadError(null);
     setThumbnailUploading(true);
     setThumbnailUploadProgress(0);
 
     try {
       const uploaded = await uploadEducationMedia(file, "thumbnail", setThumbnailUploadProgress);
+      setThumbnailAttachmentName(uploaded.filename || file.name);
       setArticleForm((prev) => ({
         ...prev,
         imageUrl: uploaded.url,
       }));
     } catch (err) {
       setThumbnailUploadError(
-        err instanceof Error ? err.message : "Gagal mengunggah thumbnail ke server."
+        err instanceof Error ? err.message : "Gagal mengunggah gambar attachment ke server."
       );
     } finally {
       setThumbnailUploading(false);
+    }
+  }
+
+  async function handleEducationThumbnailFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    await uploadEducationThumbnailFile(file);
+  }
+
+  async function handleEducationThumbnailDrop(e: React.DragEvent<HTMLLabelElement>) {
+    e.preventDefault();
+    e.stopPropagation();
+    setThumbnailDragActive(false);
+    if (thumbnailUploading) return;
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    await uploadEducationThumbnailFile(file);
+  }
+
+  async function handleRecipeImageFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setRecipeImageUploadError(null);
+    setRecipeImageUploading(true);
+    setRecipeImageUploadProgress(0);
+
+    try {
+      const uploaded = await uploadEducationMedia(file, "thumbnail", setRecipeImageUploadProgress);
+      setRecipeForm((prev) => ({
+        ...prev,
+        imageUrl: uploaded.url,
+      }));
+    } catch (err) {
+      setRecipeImageUploadError(
+        err instanceof Error ? err.message : "Gagal mengunggah foto resep ke server."
+      );
+    } finally {
+      setRecipeImageUploading(false);
     }
   }
 
@@ -1074,6 +1121,7 @@ export default function AdminDashboardClient({
       audioUrl: articleForm.audioUrl.trim(),
       speakerOrSource: articleForm.speakerOrSource.trim() || undefined,
       imageUrl: articleForm.imageUrl.trim(),
+      externalUrl: articleForm.externalUrl.trim(),
     };
 
     const url = editingArticleId ? `/api/admin/education/${editingArticleId}` : "/api/admin/education";
@@ -1129,6 +1177,7 @@ export default function AdminDashboardClient({
       audioUrl: a.audioUrl || "",
       speakerOrSource: a.speakerOrSource || "Kemenkes RI & IDAI",
       imageUrl: a.imageUrl || "",
+      externalUrl: a.externalUrl || "",
     });
     setShowArticleModal(true);
   }
@@ -2474,6 +2523,7 @@ export default function AdminDashboardClient({
                       audioUrl: "",
                       speakerOrSource: "Kemenkes RI & IDAI",
                       imageUrl: "",
+                      externalUrl: "",
                     });
                     setShowArticleModal(true);
                   }}
@@ -2550,6 +2600,17 @@ export default function AdminDashboardClient({
                             <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
                               {a.audioUrl.includes("spotify") ? "Spotify" : "Audio MP3"}
                             </span>
+                          )}
+                          {a.externalUrl && (
+                            <a
+                              href={a.externalUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-[10px] font-semibold text-sky-700 bg-sky-50 px-1.5 py-0.5 rounded border border-sky-200 hover:bg-sky-100 transition"
+                              title={a.externalUrl}
+                            >
+                              Link Eksternal ↗
+                            </a>
                           )}
                         </div>
                       </td>
@@ -3236,15 +3297,65 @@ export default function AdminDashboardClient({
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-[#0F172A]">URL Gambar / Foto Makanan (Opsional)</label>
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <label className="block text-xs font-bold text-[#047857]">
+                      Gambar / Foto Makanan (Upload Attachment atau URL)
+                    </label>
+                    <p className="text-[11px] text-slate-500">
+                      Format JPG, PNG, WebP, atau GIF (maks. 5 MB).
+                    </p>
+                  </div>
+                  <label
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-white shadow-sm transition ${
+                      recipeImageUploading
+                        ? "bg-emerald-400 cursor-not-allowed"
+                        : "bg-[#047857] hover:bg-[#059669] cursor-pointer"
+                    }`}
+                  >
+                    <span>
+                      {recipeImageUploading
+                        ? `Mengunggah ${recipeImageUploadProgress}%...`
+                        : "Upload Attachment"}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif"
+                      disabled={recipeImageUploading}
+                      onChange={handleRecipeImageFileSelect}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+                {recipeImageUploadError && (
+                  <p className="text-[11px] font-semibold text-red-600 bg-red-50 border border-red-200 rounded px-2.5 py-1.5">
+                    {recipeImageUploadError}
+                  </p>
+                )}
                 <input
                   type="url"
                   value={recipeForm.imageUrl}
                   onChange={(e) => setRecipeForm({ ...recipeForm, imageUrl: e.target.value })}
-                  className="mt-1 w-full rounded border border-[#CBD5E1] p-2 text-xs"
-                  placeholder="https://images.unsplash.com/..."
+                  className="w-full rounded border border-[#CBD5E1] bg-white p-2 text-xs font-mono"
+                  placeholder="https://... atau unggah attachment di atas"
                 />
+                {recipeForm.imageUrl && (
+                  <div className="flex items-center gap-3">
+                    <img
+                      src={recipeForm.imageUrl}
+                      alt="Pratinjau foto resep"
+                      className="h-14 w-20 rounded-lg border border-emerald-200 object-cover bg-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setRecipeForm({ ...recipeForm, imageUrl: "" })}
+                      className="text-[11px] font-semibold text-red-600 hover:underline"
+                    >
+                      Hapus Gambar
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="flex justify-end gap-2 border-t border-[#F1F5F9] pt-3">
@@ -3622,10 +3733,10 @@ export default function AdminDashboardClient({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <label className="block text-xs font-bold text-[#047857]">
-                      Thumbnail / Poster Materi (Upload ke Server atau URL)
+                      Gambar / Thumbnail Materi (Upload Attachment atau URL)
                     </label>
                     <p className="text-[11px] text-slate-500">
-                      Format JPG, PNG, WebP, atau GIF (maks. 5 MB). URL otomatis di-serve untuk aplikasi.
+                      Unggah file attachment JPG, PNG, WebP, atau GIF (maks. 5 MB) atau tempel URL gambar.
                     </p>
                   </div>
                   <label
@@ -3638,7 +3749,9 @@ export default function AdminDashboardClient({
                     <span>
                       {thumbnailUploading
                         ? `Mengunggah ${thumbnailUploadProgress}%...`
-                        : "Upload Thumbnail"}
+                        : articleForm.imageUrl
+                        ? "Ganti Attachment"
+                        : "Upload Attachment"}
                     </span>
                     <input
                       type="file"
@@ -3650,6 +3763,53 @@ export default function AdminDashboardClient({
                   </label>
                 </div>
 
+                {/* Drag & Drop / Click Attachment Dropzone */}
+                <label
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    if (!thumbnailUploading) setThumbnailDragActive(true);
+                  }}
+                  onDragLeave={(e) => {
+                    e.preventDefault();
+                    setThumbnailDragActive(false);
+                  }}
+                  onDrop={handleEducationThumbnailDrop}
+                  className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-4 text-center transition ${
+                    thumbnailUploading
+                      ? "border-emerald-300 bg-emerald-50/70 cursor-not-allowed"
+                      : thumbnailDragActive
+                      ? "border-[#047857] bg-emerald-100/60 cursor-pointer"
+                      : "border-emerald-300 bg-white/80 hover:border-[#047857] hover:bg-white cursor-pointer"
+                  }`}
+                >
+                  <svg
+                    className="h-6 w-6 text-[#047857]"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+                  </svg>
+                  <p className="mt-1 text-xs font-bold text-emerald-900">
+                    {thumbnailUploading
+                      ? `Mengunggah attachment gambar... ${thumbnailUploadProgress}%`
+                      : "Klik untuk pilih file gambar atau tarik & lepas (drag & drop) di sini"}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    JPG, PNG, WebP, GIF · Maksimal 5 MB
+                  </p>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif"
+                    disabled={thumbnailUploading}
+                    onChange={handleEducationThumbnailFileSelect}
+                    className="hidden"
+                  />
+                </label>
+
                 {thumbnailUploading && (
                   <div className="space-y-1">
                     <div className="h-2 w-full overflow-hidden rounded-full bg-emerald-100">
@@ -3658,9 +3818,6 @@ export default function AdminDashboardClient({
                         style={{ width: `${thumbnailUploadProgress}%` }}
                       />
                     </div>
-                    <p className="text-[11px] font-medium text-emerald-800">
-                      Mengunggah thumbnail ke server... {thumbnailUploadProgress}%
-                    </p>
                   </div>
                 )}
 
@@ -3673,10 +3830,18 @@ export default function AdminDashboardClient({
                 <div>
                   <div className="flex items-center justify-between">
                     <label className="block text-[11px] font-medium text-slate-700">
-                      URL Gambar Thumbnail / Poster (Opsional)
+                      Atau URL Gambar Thumbnail / Poster (Opsional)
                     </label>
                     {articleForm.imageUrl && (
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <a
+                          href={articleForm.imageUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[11px] font-semibold text-sky-700 hover:underline"
+                        >
+                          Buka Gambar ↗
+                        </a>
                         <button
                           type="button"
                           onClick={() => copyMediaUrlToClipboard(articleForm.imageUrl, "thumbnail")}
@@ -3686,7 +3851,10 @@ export default function AdminDashboardClient({
                         </button>
                         <button
                           type="button"
-                          onClick={() => setArticleForm({ ...articleForm, imageUrl: "" })}
+                          onClick={() => {
+                            setThumbnailAttachmentName(null);
+                            setArticleForm({ ...articleForm, imageUrl: "" });
+                          }}
                           className="text-[11px] font-semibold text-red-600 hover:underline"
                         >
                           Hapus
@@ -3697,7 +3865,10 @@ export default function AdminDashboardClient({
                   <input
                     type="text"
                     value={articleForm.imageUrl}
-                    onChange={(e) => setArticleForm({ ...articleForm, imageUrl: e.target.value })}
+                    onChange={(e) => {
+                      setThumbnailAttachmentName(null);
+                      setArticleForm({ ...articleForm, imageUrl: e.target.value });
+                    }}
                     className="mt-1 w-full rounded border border-[#CBD5E1] bg-white p-2 text-xs font-mono"
                     placeholder="https://server-anda/api/media/education/thumbnails/... atau URL eksternal"
                   />
@@ -3705,7 +3876,16 @@ export default function AdminDashboardClient({
 
                 {articleForm.imageUrl && (
                   <div className="pt-1">
-                    <p className="text-[11px] font-bold text-emerald-900 mb-1.5">Pratinjau Thumbnail:</p>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <p className="text-[11px] font-bold text-emerald-900">
+                        Pratinjau Attachment Gambar:
+                      </p>
+                      {thumbnailAttachmentName && (
+                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                          📎 {thumbnailAttachmentName}
+                        </span>
+                      )}
+                    </div>
                     <div className="overflow-hidden rounded-xl border border-emerald-200 bg-white max-w-xs shadow-sm">
                       <img
                         src={articleForm.imageUrl}
@@ -3715,6 +3895,51 @@ export default function AdminDashboardClient({
                     </div>
                   </div>
                 )}
+              </div>
+
+              {/* EXTERNAL LINK SECTION */}
+              <div className="rounded-xl border border-sky-200 bg-sky-50/40 p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <label className="block text-xs font-bold text-sky-900">
+                      Link Eksternal / Sumber Referensi (Opsional)
+                    </label>
+                    <p className="text-[11px] text-slate-600">
+                      Tambahkan tautan web eksternal (artikel Kemenkes, IDAI, PDF, atau halaman terkait) agar pengguna bisa mengkliknya langsung.
+                    </p>
+                  </div>
+                  {/^https?:\/\/.+/i.test(articleForm.externalUrl.trim()) && (
+                    <a
+                      href={articleForm.externalUrl.trim()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-sky-700 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-sky-800 transition"
+                    >
+                      <span>Buka Link Eksternal ↗</span>
+                    </a>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="url"
+                    value={articleForm.externalUrl}
+                    onChange={(e) =>
+                      setArticleForm({ ...articleForm, externalUrl: e.target.value })
+                    }
+                    className="w-full rounded border border-[#CBD5E1] bg-white p-2 text-xs font-mono"
+                    placeholder="https://ayosehat.kemkes.go.id/... atau link artikel eksternal"
+                  />
+                  {articleForm.externalUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setArticleForm({ ...articleForm, externalUrl: "" })}
+                      className="shrink-0 rounded border border-red-200 bg-white px-2.5 py-2 text-[11px] font-semibold text-red-600 hover:bg-red-50"
+                    >
+                      Hapus
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="flex justify-end gap-2 border-t border-[#F1F5F9] pt-3">

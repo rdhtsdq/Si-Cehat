@@ -2647,6 +2647,16 @@ const createArticleSchema = z.object({
   audioUrl: z.string().trim().optional().nullable().or(z.literal("")),
   speakerOrSource: z.string().trim().optional().nullable().or(z.literal("")),
   imageUrl: z.string().trim().optional().nullable().or(z.literal("")),
+  externalUrl: z
+    .string()
+    .trim()
+    .refine(
+      (val) => val === "" || /^https?:\/\/.+/i.test(val),
+      "Link eksternal harus diawali http:// atau https://"
+    )
+    .optional()
+    .nullable()
+    .or(z.literal("")),
 });
 
 parentRoutes.get("/education/articles", async (c) => {
@@ -2750,6 +2760,7 @@ parentRoutes.post("/education/articles", async (c) => {
         audioUrl: parsed.data.audioUrl ? parsed.data.audioUrl : null,
         speakerOrSource: parsed.data.speakerOrSource ? parsed.data.speakerOrSource : "Kemenkes RI & IDAI",
         imageUrl: normalizeMediaUrlForStorage(parsed.data.imageUrl, baseUrl),
+        externalUrl: parsed.data.externalUrl ? parsed.data.externalUrl : null,
       })
       .returning();
 

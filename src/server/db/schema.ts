@@ -262,6 +262,7 @@ export const educationArticles = pgTable("EducationArticle", {
   audioUrl: text("audioUrl"),
   speakerOrSource: text("speakerOrSource").default("Kemenkes RI & IDAI"),
   imageUrl: text("imageUrl"),
+  externalUrl: text("externalUrl"),
   publishedAt: timestamp("publishedAt", { mode: "date" }).notNull().defaultNow(),
   createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
 });
