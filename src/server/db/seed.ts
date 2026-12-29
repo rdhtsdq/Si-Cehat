@@ -410,12 +410,14 @@ async function main() {
     console.log("Created default recommended menus.");
   }
 
-  // 4. Traditional Recipes
-  const [{ total: recipeCount }] = await drizzleDb
-    .select({ total: count() })
-    .from(recipes);
-  if (Number(recipeCount) === 0) {
-    await drizzleDb.insert(recipes).values([
+  // 4. Traditional Recipes (idempotent by title; safe to re-run in production)
+  const existingRecipeTitles = new Set(
+    (await drizzleDb.select({ title: recipes.title }).from(recipes)).map((r) =>
+      r.title.trim().toLowerCase()
+    )
+  );
+  {
+    const baselineRecipes: (typeof recipes.$inferInsert)[] = [
       {
         title: "Sayur Asem",
         category: "makanan",
@@ -523,8 +525,110 @@ async function main() {
         imageUrl:
           "https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?w=500&auto=format&fit=crop&q=60",
       },
-    ]);
-    console.log("Created default traditional recipes.");
+      {
+        title: "Pepes Ikan Nila Kemangi",
+        category: "makanan",
+        description:
+          "Kukusan ikan nila bumbu kuning harum daun kemangi tanpa minyak goreng.",
+        caloriesKkal: 165,
+        carbsGram: 4,
+        proteinGram: 22,
+        fatGram: 6,
+        fiberGram: 1.5,
+        sugarGram: 1,
+        ingredients: JSON.stringify([
+          "1 ekor ikan nila atau ikan kembung segar",
+          "1 genggam daun kemangi segar",
+          "1 buah tomat merah, iris",
+          "Bumbu kuning halus: kunyit, bawang merah, bawang putih, kemiri",
+          "Daun pisang untuk membungkus",
+        ]),
+        instructions: JSON.stringify([
+          "Lumuri ikan yang sudah dibersihkan dengan bumbu kuning halus dan sedikit garam.",
+          "Letakkan di atas daun pisang bersama kemangi dan irisan tomat, bungkus rapat.",
+          "Kukus 25-30 menit hingga matang dan harum, sajikan hangat.",
+        ]),
+        imageUrl: null,
+      },
+      {
+        title: "Nasi Tutuk Oncom",
+        category: "makanan",
+        description:
+          "Nasi hangat berpadu oncom sangrai kencur dan kemangi, tinggi serat nabati.",
+        caloriesKkal: 220,
+        carbsGram: 34,
+        proteinGram: 8,
+        fatGram: 4,
+        fiberGram: 3.5,
+        sugarGram: 1,
+        ingredients: JSON.stringify([
+          "1 centong nasi merah hangat",
+          "50 gram oncom bakar, haluskan",
+          "2 siung bawang putih dan 1 ruas kecil kencur",
+          "1 genggam daun kemangi segar dan garam secukupnya",
+        ]),
+        instructions: JSON.stringify([
+          "Sangrai oncom bersama bawang putih dan kencur halus hingga harum.",
+          "Campurkan oncom berbumbu ke dalam nasi merah hangat.",
+          "Aduk rata bersama daun kemangi segar lalu sajikan.",
+        ]),
+        imageUrl: null,
+      },
+      {
+        title: "Wedang Jahe Sereh Hangat",
+        category: "minuman",
+        description:
+          "Minuman rempah tradisional hangat tanpa pemanis buatan.",
+        caloriesKkal: 35,
+        carbsGram: 8,
+        proteinGram: 0.2,
+        fatGram: 0,
+        fiberGram: 0.5,
+        sugarGram: 5,
+        ingredients: JSON.stringify([
+          "1 ruas jahe segar, memarkan",
+          "1 batang serai, memarkan",
+          "1 jari kayu manis",
+          "1 sendok teh madu murni",
+          "250 ml air",
+        ]),
+        instructions: JSON.stringify([
+          "Rebus air bersama jahe, serai, dan kayu manis hingga mendidih dan harum.",
+          "Saring ke dalam cangkir, diamkan hingga hangat.",
+          "Tambahkan madu murni secukupnya lalu sajikan.",
+        ]),
+        imageUrl: null,
+      },
+      {
+        title: "Pisang Barangan Kukus",
+        category: "camilan",
+        description:
+          "Camilan manis alami tanpa tambahan gula pasir, kaya kalium dan serat.",
+        caloriesKkal: 95,
+        carbsGram: 22,
+        proteinGram: 1.2,
+        fatGram: 0.3,
+        fiberGram: 2.6,
+        sugarGram: 12,
+        ingredients: JSON.stringify([
+          "1 buah pisang barangan matang",
+          "Sejumput kayu manis bubuk (opsional)",
+        ]),
+        instructions: JSON.stringify([
+          "Cuci kulit pisang lalu kukus selama 10 menit hingga empuk.",
+          "Kupas, potong kecil ramah anak, dan sajikan hangat.",
+        ]),
+        imageUrl: null,
+      },
+    ];
+
+    const missingRecipes = baselineRecipes.filter(
+      (r) => !existingRecipeTitles.has(r.title.trim().toLowerCase())
+    );
+    if (missingRecipes.length > 0) {
+      await drizzleDb.insert(recipes).values(missingRecipes);
+      console.log(`Seeded ${missingRecipes.length} traditional recipes.`);
+    }
   }
 
   // 5. Education Articles

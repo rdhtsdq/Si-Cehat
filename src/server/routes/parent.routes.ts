@@ -23,6 +23,7 @@ import { createNotification } from "../services/notifications";
 import {
   getRequestBaseUrl,
   normalizeMediaUrlForStorage,
+  resolveMediaUrl,
   withResolvedEducationMedia,
 } from "../services/media-storage";
 import {
@@ -1448,7 +1449,14 @@ parentRoutes.get("/recipes", async (c) => {
       .where(conditions.length > 0 ? and(...conditions) : undefined)
       .orderBy(asc(recipes.createdAt));
 
-    const recipeList = recipeRows.map(serializeRecipe);
+    const baseUrl = getRequestBaseUrl(c.req);
+    const recipeList = recipeRows.map((row) => {
+      const serialized = serializeRecipe(row);
+      return {
+        ...serialized,
+        imageUrl: resolveMediaUrl(serialized.imageUrl, baseUrl),
+      };
+    });
 
     return c.json({
       recipes: recipeList,
@@ -1477,8 +1485,14 @@ parentRoutes.get("/recipes/:id", async (c) => {
       return c.json({ error: { message: "Resep tidak ditemukan." } }, 404);
     }
 
+    const baseUrl = getRequestBaseUrl(c.req);
+    const serialized = serializeRecipe(recipe);
+
     return c.json({
-      recipe: serializeRecipe(recipe),
+      recipe: {
+        ...serialized,
+        imageUrl: resolveMediaUrl(serialized.imageUrl, baseUrl),
+      },
     });
   } catch (error) {
     console.error("Get recipe detail error:", error);
@@ -1553,12 +1567,19 @@ parentRoutes.get("/meal-plan", async (c) => {
     }
 
     // 3. Load recipes & recommended menus from database
+    const baseUrl = getRequestBaseUrl(c.req);
     const dbRecipeRows = await drizzleDb
       .select()
       .from(recipes)
       .orderBy(asc(recipes.createdAt))
       .limit(50);
-    const dbRecipes = dbRecipeRows.map(serializeRecipe);
+    const dbRecipes = dbRecipeRows.map((row) => {
+      const serialized = serializeRecipe(row);
+      return {
+        ...serialized,
+        imageUrl: resolveMediaUrl(serialized.imageUrl, baseUrl),
+      };
+    });
 
     const dbRecommendedMenus = await drizzleDb
       .select()
@@ -1638,7 +1659,6 @@ parentRoutes.get("/meal-plan", async (c) => {
             tips: isHigh
               ? "Ganti nasi putih ke nasi merah atau beras cokelat untuk indeks glikemik rendah."
               : "Hindari minuman teh manis saat sarapan; dampingi dengan segelas air putih hangat.",
-            ...findRecipeMatch("Sayur Asem"),
           },
           {
             type: "Camilan Pagi",
@@ -1651,6 +1671,7 @@ parentRoutes.get("/meal-plan", async (c) => {
             carbs: isHigh ? "8.0 g" : "22.0 g",
             description: "Camilan bernutrisi utuh tanpa tambahan gula atau minyak gorengan.",
             tips: "Biji-bijian utuh kaya serat larut yang membantu rasa kenyang stabil.",
+            ...(!isHigh ? findRecipeMatch("Pisang") : {}),
           },
           {
             type: "Makan Siang",
@@ -1858,6 +1879,7 @@ parentRoutes.get("/meal-plan", async (c) => {
             carbs: "8.0 g",
             description: "Rempah jahe dan sereh menghangatkan tubuh dan meredakan peradangan.",
             tips: "Gunakan madu murni maksimal 1 sendok teh.",
+            ...findRecipeMatch("Wedang"),
             ...findRecipeMatch("Wedang"),
           },
           {

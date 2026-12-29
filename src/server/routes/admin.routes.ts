@@ -1460,7 +1460,7 @@ const recipeSchema = z.object({
   sugarGram: z.number().min(0).default(2),
   ingredients: z.array(z.string()).min(1),
   instructions: z.array(z.string()).min(1),
-  imageUrl: z.string().url().optional().nullable(),
+  imageUrl: z.string().trim().optional().nullable().or(z.literal("")),
 });
 
 const updateRecipeSchema = recipeSchema.partial();
@@ -1470,6 +1470,7 @@ adminRoutes.get("/recipes", async (c) => {
   if (!authCheck.authorized) return authCheck.response;
 
   try {
+    const baseUrl = getRequestBaseUrl(c.req);
     const list = await drizzleDb
       .select()
       .from(recipes)
@@ -1490,6 +1491,7 @@ adminRoutes.get("/recipes", async (c) => {
       }
       return {
         ...r,
+        imageUrl: resolveMediaUrl(r.imageUrl, baseUrl),
         ingredients: ingredientsList,
         instructions: instructionsList,
       };
@@ -1521,6 +1523,7 @@ adminRoutes.post("/recipes", async (c) => {
   }
 
   try {
+    const baseUrl = getRequestBaseUrl(c.req);
     const [recipe] = await drizzleDb
       .insert(recipes)
       .values({
@@ -1535,11 +1538,14 @@ adminRoutes.post("/recipes", async (c) => {
         sugarGram: parsed.data.sugarGram,
         ingredients: JSON.stringify(parsed.data.ingredients),
         instructions: JSON.stringify(parsed.data.instructions),
-        imageUrl: parsed.data.imageUrl ?? null,
+        imageUrl: normalizeMediaUrlForStorage(parsed.data.imageUrl, baseUrl),
       })
       .returning();
 
-    return c.json({ recipe }, 201);
+    return c.json(
+      { recipe: { ...recipe, imageUrl: resolveMediaUrl(recipe.imageUrl, baseUrl) } },
+      201
+    );
   } catch (error) {
     console.error("Admin create recipe error:", error);
     return c.json({ error: { message: "Gagal menyimpan resep." } }, 500);
@@ -1566,6 +1572,7 @@ adminRoutes.put("/recipes/:id", async (c) => {
   }
 
   try {
+    const baseUrl = getRequestBaseUrl(c.req);
     const updateData: Record<string, unknown> = {};
     if (parsed.data.title) updateData.title = parsed.data.title;
     if (parsed.data.category) updateData.category = parsed.data.category;
@@ -1587,7 +1594,10 @@ adminRoutes.put("/recipes/:id", async (c) => {
     if (parsed.data.instructions)
       updateData.instructions = JSON.stringify(parsed.data.instructions);
     if (parsed.data.imageUrl !== undefined)
-      updateData.imageUrl = parsed.data.imageUrl;
+      updateData.imageUrl = normalizeMediaUrlForStorage(
+        parsed.data.imageUrl,
+        baseUrl
+      );
 
     const [recipe] = await drizzleDb
       .update(recipes)
@@ -1595,7 +1605,11 @@ adminRoutes.put("/recipes/:id", async (c) => {
       .where(eq(recipes.id, id))
       .returning();
 
-    return c.json({ recipe });
+    return c.json({
+      recipe: recipe
+        ? { ...recipe, imageUrl: resolveMediaUrl(recipe.imageUrl, baseUrl) }
+        : recipe,
+    });
   } catch (error) {
     console.error("Admin update recipe error:", error);
     return c.json({ error: { message: "Gagal memperbarui resep." } }, 500);
